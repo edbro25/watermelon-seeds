@@ -18,8 +18,8 @@ header {
   display: flex; align-items: center; justify-content: space-between;
   padding-top: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line);
 }
-.brand { font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
-.brand span { color: var(--flesh); }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
+.brand .name span { color: var(--flesh); }
 nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
 nav a:hover, nav a[aria-current] { color: var(--rind); }
 main { padding-top: 36px; padding-bottom: 48px; }
