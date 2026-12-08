@@ -1,0 +1,8 @@
+engine/.venv/
+engine/__pycache__/
+app/node_modules/
+app/src-tauri/target/
+app/src-tauri/gen/
+.DS_Store
+*.pyc
+*.bak-*

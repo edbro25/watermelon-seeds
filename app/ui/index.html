@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watermelon Seeds</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside class="side">
+  <div class="drag" data-tauri-drag-region></div>
+  <div class="brand"><img src="icon.png" alt=""><span>Watermelon Seeds</span></div>
+  <div class="label">Workspaces</div>
+  <nav id="clients" aria-label="Client workspaces"></nav>
+  <button class="ghost" id="addClient" type="button">+ New workspace</button>
+  <div class="grow"></div>
+  <button class="ghost" id="openSettings" type="button">Settings</button>
+  <div class="keystate" id="keyState"></div>
+</aside>
+
+<main>
+  <header class="top" data-tauri-drag-region>
+    <div data-tauri-drag-region>
+      <h1 id="clientName">No workspace yet</h1>
+      <p id="clientMeta" class="muted"></p>
+    </div>
+    <button class="ghost" id="editClient" type="button" hidden>Edit workspace</button>
+  </header>
+
+  <section id="empty" class="empty" hidden>
+    <h2>Create your first workspace</h2>
+    <p>One for your own brand, and one per client. Each keeps its own caption colours, folders and clips.</p>
+    <button class="primary" id="emptyAdd" type="button">New workspace</button>
+  </section>
+
+  <div id="work" hidden>
+    <section class="accts" id="accts" aria-label="Connected accounts">
+      <span class="label2">Accounts</span>
+      <span id="acctList" class="acctList"></span>
+      <span class="connect">
+        <button type="button" class="ghost sm" data-connect="youtube">+ YouTube</button>
+        <button type="button" class="ghost sm" data-connect="tiktok">+ TikTok</button>
+        <button type="button" class="ghost sm" data-connect="instagram">+ Instagram</button>
+      </span>
+    </section>
+    <div class="tabs2" role="tablist" id="viewTabs">
+      <button type="button" role="tab" data-v="clips" class="on" aria-selected="true">Clips</button>
+      <button type="button" role="tab" data-v="perf" aria-selected="false">Performance <span class="dot" id="perfDot" hidden></span></button>
+    </div>
+    <div id="clipsView">
+    <section class="panel newjob">
+      <div class="src" id="srcBox">
+        <label for="fUrl" class="srclab">YouTube link</label>
+        <input id="fUrl" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false">
+        <div class="ytprev" id="ytPrev" hidden>
+          <img id="ytThumb" alt="">
+          <div><strong id="ytTitle"></strong><span class="muted" id="ytMeta"></span></div>
+        </div>
+        <p class="muted srcmsg" id="srcMsg" aria-live="polite">Paste a link to one of your videos or a client's.</p>
+        <button type="button" class="linkish" id="useFile">Use a video file instead</button>
+      </div>
+      <div class="fields">
+        <label>Channel or speaker<input id="fChannel" placeholder="Example Podcast" autocomplete="off"></label>
+        <label>Niche<select id="fNiche"></select></label>
+        <label>Clips<input id="fCount" type="number" min="1" max="15" value="6"></label>
+        <button class="primary" id="run" type="button" disabled>Find clips</button>
+      </div>
+    </section>
+
+    <p class="pbline" id="pbLine" hidden></p>
+    <section id="jobs" class="jobs" aria-live="polite"></section>
+
+    <section class="clipsHead">
+      <h2>Clips</h2>
+      <div class="seg" role="tablist" id="filter">
+        <button type="button" data-f="review" class="on">To review</button>
+        <button type="button" data-f="approved">Approved</button>
+        <button type="button" data-f="rejected">Rejected</button>
+        <button type="button" data-f="qc" title="Clips with QC warnings or failures that aren't rejected">QC issues</button>
+        <button type="button" data-f="all">All</button>
+      </div>
+    </section>
+    <section id="clips" class="grid"></section>
+    </div>
+    <div id="perfView" hidden>
+      <div class="perfHead">
+        <p class="muted small" id="perfUpdated"></p>
+        <button type="button" class="ghost sm" id="perfRefresh">Refresh stats</button>
+      </div>
+      <section class="panel strat" id="perfStrategy"></section>
+      <section class="panel strat tests" id="perfTests" hidden></section>
+      <section class="tiles" id="perfTiles"></section>
+      <section class="panel insights" id="perfInsights"></section>
+      <section class="bd" id="perfBreakdowns"></section>
+      <h2 class="ph2">Posts</h2>
+      <div class="scroll panel"><table class="ptable" id="perfTable"></table></div>
+    </div>
+  </div>
+</main>
+
+<dialog id="clientDlg">
+  <form id="clientForm" method="dialog">
+    <h2 id="clientDlgTitle">New workspace</h2>
+    <label>Name<input id="cName" required placeholder="Acme Fitness" autocomplete="off"></label>
+    <label>Code <span class="muted">short, used in folder names</span><input id="cCode" required maxlength="12" placeholder="ACME" autocomplete="off"></label>
+    <div class="row3">
+      <label>Accent<input id="cColor" type="color" value="#c8371e"></label>
+      <label>Caption<input id="cCap" type="color" value="#ffffff"></label>
+      <label>Highlight<input id="cHi" type="color" value="#ffd400"></label>
+    </div>
+    <div class="row2">
+      <label>Caption style<select id="cCapStyle"></select></label>
+      <label>Hook style<select id="cHookStyle"></select></label>
+    </div>
+    <label>Vertical layout<select id="cLayout"><option value="">Use the app setting</option><option value="fit">Fit the whole picture (keeps on-screen text)</option><option value="speaker">Follow whoever is speaking</option><option value="centre">Centre crop</option></select></label>
+    <label class="check"><input id="cHookOn" type="checkbox" checked> Show the hook on screen for the first seconds</label>
+    <label class="check"><input id="cKids" type="checkbox"> Made for kids <span class="muted">YouTube uploads are marked made for kids (US COPPA): comments off, no personalised ads</span></label>
+    <label>Rights basis <span class="muted">what lets you publish this footage</span><textarea id="cAuth" rows="2" placeholder="Signed agreement 2026-12-01: edit and publish to TikTok, Reels, Shorts"></textarea></label>
+    <p class="err" id="clientErr"></p>
+    <div class="actions"><button type="button" class="ghost" id="clientCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="setDlg">
+  <form id="setForm" method="dialog">
+    <h2>Settings</h2>
+    <label>Grok API key <span class="muted">stored in your Mac's Keychain</span><input id="sKey" type="password" placeholder="Leave blank to keep the current key" autocomplete="off"></label>
+    <label class="check"><input id="sKeyClear" type="checkbox"> Remove saved key</label>
+    <label>Grok model<input id="sModel" autocomplete="off"></label>
+    <label>Library folder<span class="pick"><input id="sLib" autocomplete="off"><button type="button" class="ghost" id="sLibPick">Choose</button></span></label>
+    <div class="row3">
+      <label>Default clips<input id="sCount" type="number" min="1" max="15"></label>
+      <label>Min seconds<input id="sMin" type="number" min="5" max="180"></label>
+      <label>Max seconds<input id="sMax" type="number" min="10" max="180"></label>
+    </div>
+    <label>Vertical framing<select id="sReframe"><option value="speaker">Follow whoever is speaking</option><option value="centre">Centre crop</option></select></label>
+    <label>Speech model<input id="sWhisper" autocomplete="off"></label>
+    <p class="muted small">Without a Grok key, clips are picked by an offline scorer. Transcription and rendering always run on this Mac.</p>
+    <h3>Background</h3>
+    <label class="check"><input id="sBg" type="checkbox"> Keep posting and tracking while Watermelon Seeds is closed</label>
+    <label class="check"><input id="sNotify" type="checkbox"> Notify me when posts go out or fail, and when a test result or playbook is ready</label>
+    <p class="muted small" id="bgState"></p>
+    <h3>Posting apps</h3>
+    <p class="muted small" id="appsState"></p>
+    <div class="row2">
+      <label>YouTube OAuth client ID<input id="aYtId" autocomplete="off" placeholder="Desktop app client from Google Cloud"></label>
+      <label>YouTube client secret<input id="aYtSec" type="password" autocomplete="off"></label>
+      <label>TikTok client key<input id="aTtKey" autocomplete="off"></label>
+      <label>TikTok client secret<input id="aTtSec" type="password" autocomplete="off"></label>
+    </div>
+    <p class="muted small">Register this TikTok redirect URI in your TikTok developer app: <code id="ttRedirect"></code>. Leave fields blank to keep saved values.</p>
+    <p class="err" id="setErr"></p>
+    <div class="actions"><button type="button" class="ghost" id="setCancel">Cancel</button><button class="primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="postDlg">
+  <form id="postForm" method="dialog">
+    <h2>Post clip</h2>
+    <p class="muted small" id="postClipTitle"></p>
+    <div id="postTargets" class="targets"></div>
+    <fieldset class="when">
+      <legend>When</legend>
+      <label class="check"><input type="radio" name="when" value="now" checked> Now</label>
+      <label class="check"><input type="radio" name="when" value="later"> Schedule <input id="postAt" type="datetime-local"></label>
+      <p class="small" id="bestHint" hidden></p>
+      <p class="muted small" id="postNote">YouTube schedules on its own servers. Scheduled TikTok and Reels posts go out while Watermelon Seeds is open.</p>
+    </fieldset>
+    <p class="err" id="postErr"></p>
+    <div class="actions"><button type="button" class="ghost" id="postCancel">Cancel</button><button class="primary" type="submit" id="postGo">Post</button></div>
+  </form>
+</dialog>
+
+<dialog id="igDlg">
+  <form id="igForm" method="dialog">
+    <h2>Connect Instagram</h2>
+    <p class="small">Needs an Instagram Professional account linked to a Facebook Page. Paste a Facebook access token that can manage that Page (a Business Manager system-user token does not expire). It is stored in your Mac's Keychain. See POSTING_SETUP.md in the project folder.</p>
+    <label>Facebook access token<input id="igToken" type="password" autocomplete="off" required></label>
+    <label>Instagram username <span class="muted">only if the token manages several</span><input id="igUser" autocomplete="off" placeholder="@brandname"></label>
+    <p class="err" id="igErr"></p>
+    <div class="actions"><button type="button" class="ghost" id="igCancel">Cancel</button><button class="primary" type="submit">Connect</button></div>
+  </form>
+</dialog>
+
+<dialog id="linkDlg">
+  <form id="linkForm" method="dialog">
+    <h2>Link TikTok video</h2>
+    <p class="small">After you post the draft in the TikTok app, copy its link (Share → Copy link) and paste it here so its views can be tracked.</p>
+    <label>TikTok video link<input id="linkUrl" autocomplete="off" required placeholder="https://www.tiktok.com/@name/video/7300000000000000000"></label>
+    <p class="err" id="linkErr"></p>
+    <div class="actions"><button type="button" class="ghost" id="linkCancel">Cancel</button><button class="primary" type="submit">Link</button></div>
+  </form>
+</dialog>
+
+<dialog id="testDlg">
+  <form id="testForm" method="dialog">
+    <h2 id="testTitle">New test</h2>
+    <p class="small" id="testAbout"></p>
+    <fieldset class="styles" id="testOpts"><legend>Styles to compare (two or three)</legend></fieldset>
+    <p class="muted small" id="testNote"></p>
+    <p class="err" id="testErr"></p>
+    <div class="actions"><button type="button" class="ghost" id="testCancel">Cancel</button><button class="primary" type="submit" id="testGo">Start test</button></div>
+  </form>
+</dialog>
+
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

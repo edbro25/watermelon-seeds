@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watermelon Seeds Blueprint</title>
+<meta name="claude:search" content="An architecture review and build plan for an AI content clipping and distribution system that runs as a local Mac app with client workspaces. It shows the agent network as a diagram of a central hub with research, clipping, distribution and feedback paths, followed by an agent roster, data contracts, the learning loop that turns post results into an approved playbook, A/B tests for hook and caption styles, a recommended technology stack, platform limits and a phased roadmap. Reads like a technical design document or system blueprint.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design review someone will build from
+   IDEA an engineering blueprint pinned in a planning office
+   PICTURE the organism: hub, inbound, processing, outbound and feedback paths
+   COLOUR stone ground, black ink, white panels, brick for the learning loop and the risks
+   TYPE Schibsted Grotesk throughout
+   LAYOUT title and verdict across the top, diagram full width beneath; then ruled sections */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#ffffff,#211e1b);--ink:light-dark(#111,#ece8e2);--mute:light-dark(#57524c,#a8a199);--rule:light-dark(#cfcac3,#3a3530);--brick:light-dark(#c8371e,#ef6a4f);--zone:light-dark(#f4f2ef,#1d1a18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;letter-spacing:-.015em;margin:0 0 14px;text-wrap:balance}
+h3{font-size:18px;margin:22px 0 6px}
+p,li{max-width:70ch}
+.lede{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.lede p{margin:0 0 12px;font-size:18px}
+.verdict{background:var(--panel);border-left:4px solid var(--brick);padding:18px 20px}
+.verdict strong{display:block;margin-bottom:6px}
+.verdict ul{margin:0;padding-left:18px}
+.verdict li{margin:4px 0}
+nav.scroll{display:flex;gap:6px 20px;flex-wrap:nowrap;overflow-x:auto;padding:12px max(5vw,16px);background:var(--ink);color:var(--bg);font-size:15px}
+nav.scroll a{flex:none;color:inherit;text-decoration:none;padding:8px 0}
+nav.scroll a:hover,nav.scroll a:focus-visible{text-decoration:underline}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+html{scroll-padding-top:72px}
+figure{margin:0}
+.diag{overflow-x:auto;background:var(--panel);border:1px solid var(--rule)}
+.diag svg{display:block;width:100%;min-width:860px;height:auto}
+figcaption{color:var(--mute);font-size:15px;margin-top:10px;max-width:none}
+.key{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:6px;font-size:14px;color:var(--mute)}
+.key span::before{content:"";display:inline-block;width:28px;height:0;border-top:2px solid var(--ink);vertical-align:middle;margin-right:8px}
+.key span.fb::before{border-top:2px dashed var(--brick)}
+section{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(20px,3vw,40px)}
+.card{background:var(--panel);padding:18px 20px;border:1px solid var(--rule)}
+.card h3{margin-top:0}
+.card p{margin:6px 0}
+table{width:100%;border-collapse:collapse;background:var(--panel);font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--rule)}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td:first-child{font-weight:700;white-space:nowrap}
+.scroll{overflow-x:auto}
+.warn{color:var(--brick);font-weight:700}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--rule);padding:14px 16px;font:14px/1.5 ui-monospace,Menlo,monospace;margin:8px 0}
+code{font:0.92em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.copy{font:inherit;font-size:14px;min-height:44px;padding:0 16px;background:var(--ink);color:var(--bg);border:0;cursor:pointer}
+.copy:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+.phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:1px;border:1px solid var(--rule);background:var(--rule)}
+.ph{padding:18px 20px;background:var(--panel)}
+.ph b{display:block;font-size:20px}
+.ph .when{color:var(--brick);font-weight:700;font-size:14px}
+.ph ul{padding-left:18px;margin:8px 0}
+.ph li{margin:3px 0;font-size:15px}
+.ph .done{font-size:14px;color:var(--mute);border-top:1px solid var(--rule);padding-top:8px}
+.ph .count{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.ph ul.status{list-style:none;padding:0;margin:12px 0;display:grid;gap:10px}
+.ph ul.status li{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:8px;align-items:start;margin:0}
+.ph ul.status small{display:block;color:var(--mute);font-size:13.5px;line-height:1.45;margin-top:2px}
+.st{display:inline-block;font-size:12px;font-weight:700;line-height:1;padding:5px 7px;border-radius:4px;border:1.5px solid var(--ink);white-space:nowrap;text-align:center}
+.st.b{background:var(--ink);color:var(--panel)}
+.st.b::before{content:"✓ "}
+.st.p::before{content:"◐ "}
+.st.n{border-style:dashed;border-color:var(--mute);color:var(--mute)}
+.st.y{border-color:var(--mute);color:var(--mute)}
+.key2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px;color:var(--mute);margin:4px 0 16px}
+.key2 .st{width:auto}
+.flow{counter-reset:f;list-style:none;padding:0;margin:0;display:grid;gap:0;background:var(--panel);border:1px solid var(--rule);max-width:none}
+.flow li{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:16px;padding:9px 14px;border-bottom:1px solid var(--rule);max-width:none}
+.flow li:last-child{border-bottom:0}
+.flow code{font-weight:700}
+.svgfb{stroke-dasharray:7 6;animation:flow 1.4s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-26}}
+@media(prefers-reduced-motion:reduce){.svgfb{animation:none}}
+@media(max-width:760px){.lede{grid-template-columns:minmax(0,1fr)}.ph{padding:16px}.flow li{grid-template-columns:minmax(0,1fr);gap:2px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:grid;grid-template-columns:7em minmax(0,1fr);gap:10px;border:0;white-space:normal}.stack td::before{content:attr(data-l);font-weight:700;color:var(--mute)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+<h1>Watermelon Seeds: build it, but make rights the first gate, not an afterthought</h1>
+<div class="lede">
+<div>
+<p>The three-agent idea is sound and very buildable with today's tools. The hard part is not the AI. It is that clipping other creators' YouTube videos and reposting them is the one thing every target platform actively penalises, and the APIs you need are gated by audits and quotas.</p>
+<p>This blueprint keeps your organism model, splits the agents where the real work splits, and puts a Rights and Compliance gate between discovery and clipping so the machine only grows assets you are allowed to publish.</p>
+<p>It runs as a Mac app in your Dock, built with Tauri, with a separate workspace for your own brand and for each client. Transcription, clipping and rendering happen on your Mac; only AI calls and platform APIs go out over the internet.</p>
+</div>
+<div class="verdict">
+<strong>Recommendation</strong>
+<ul>
+<li>Source from clients' own footage (with a signed authorisation), creators who allow clipping, or your own recordings.</li>
+<li>Keep a human approval step on publishing until each niche has a clean track record.</li>
+<li>Make the hub a deterministic orchestrator with LLM judgment inside it, not one big chatty agent.</li>
+<li>Ship an MVP in about 6 weeks: URL in, five captioned 9:16 clips out, you post them.</li>
+</ul>
+</div>
+</div>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#organism">Organism</a><a href="#critique">Critique</a><a href="#agents">Agents</a><a href="#hub">Central hub</a><a href="#loop">Learning loop</a><a href="#tests">A/B tests</a><a href="#local">Local app</a><a href="#stack">Stack</a><a href="#limits">Limits</a><a href="#files">Files</a><a href="#roadmap">Roadmap</a><a href="#questions">Open questions</a>
+</nav>
+
+<section class="band" id="organism">
+<div class="wrap">
+<h2>The organism: one hub, four nerve paths</h2>
+<figure>
+<div class="diag">
+<svg viewBox="0 0 1200 660" role="img" aria-label="Watermelon Seeds ecosystem: trend sources feed the Scout, which passes leads through a rights gate into the central hub. The hub assigns clip jobs to the Clipper, QC and Packager, sends ready clips to the Distributor, which publishes to TikTok, Reels, Shorts and X. The Analyst collects metrics and feeds what worked back to the hub, which refines the Scout's targets." font-family="Schibsted Grotesk, system-ui, sans-serif" font-size="13">
+<defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+<marker id="arb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--brick)"/></marker>
+<radialGradient id="glow" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="var(--brick)" stop-opacity=".22"/><stop offset="1" stop-color="var(--brick)" stop-opacity="0"/></radialGradient>
+</defs>
+<g style="color:var(--ink)">
+<!-- zones -->
+<rect x="10" y="110" width="500" height="320" fill="var(--zone)"/>
+<rect x="430" y="470" width="470" height="180" fill="var(--zone)"/>
+<rect x="840" y="160" width="350" height="280" fill="var(--zone)"/>
+<rect x="840" y="20" width="350" height="125" fill="var(--zone)"/>
+<g font-weight="700" fill="var(--mute)" font-size="13">
+<text x="22" y="132">Inbound intelligence</text>
+<text x="442" y="492">Processing network</text>
+<text x="852" y="182">Outbound network</text>
+<text x="852" y="42">Feedback network</text>
+</g>
+<!-- sources -->
+<g id="srcs">
+<rect x="22" y="152" width="150" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="97" y="174" text-anchor="middle" fill="currentColor">Google Trends</text>
+<rect x="22" y="202" width="150" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="97" y="224" text-anchor="middle" fill="currentColor">YouTube charts</text>
+<rect x="22" y="252" width="150" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="97" y="274" text-anchor="middle" fill="currentColor">X and Reddit</text>
+<rect x="22" y="302" width="150" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="97" y="324" text-anchor="middle" fill="currentColor">News feeds</text>
+<rect x="22" y="352" width="150" height="34" rx="17" fill="var(--panel)" stroke="var(--brick)" stroke-width="2"/><text x="97" y="374" text-anchor="middle" fill="currentColor" font-weight="700">Creator programs</text>
+</g>
+<g stroke="currentColor" fill="none" stroke-width="1.3" opacity=".75">
+<path d="M172,169 C210,169 210,262 232,266"/>
+<path d="M172,219 C205,219 210,266 232,268"/>
+<path d="M172,269 L231,270"/>
+<path d="M172,319 C205,319 210,274 232,272"/>
+<path d="M172,369 C210,369 210,278 232,274"/>
+</g>
+<!-- scout -->
+<circle cx="272" cy="270" r="40" fill="var(--panel)" stroke="currentColor" stroke-width="2"/>
+<text x="272" y="275" text-anchor="middle" font-weight="700" fill="currentColor">Scout</text>
+<text x="272" y="330" text-anchor="middle" fill="var(--mute)">research and score</text>
+<!-- rights gate -->
+<line x1="312" y1="270" x2="378" y2="270" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="345" y="260" text-anchor="middle" fill="currentColor">leads</text>
+<rect x="380" y="242" width="112" height="56" fill="var(--panel)" stroke="var(--brick)" stroke-width="2.5"/>
+<text x="436" y="266" text-anchor="middle" font-weight="700" fill="currentColor">Rights gate</text>
+<text x="436" y="285" text-anchor="middle" fill="var(--mute)" font-size="12">allowed to clip?</text>
+<line x1="492" y1="276" x2="558" y2="290" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="525" y="266" text-anchor="middle" fill="currentColor">cleared</text>
+<!-- hub -->
+<circle cx="680" cy="300" r="150" fill="url(#glow)"/>
+<circle cx="680" cy="300" r="120" fill="var(--panel)" stroke="currentColor" stroke-width="2.5"/>
+<circle cx="680" cy="300" r="84" fill="none" stroke="currentColor" stroke-dasharray="3 5" opacity=".6"/>
+<circle cx="680" cy="300" r="46" fill="var(--ink)"/>
+<text x="680" y="297" text-anchor="middle" font-weight="700" font-size="15" fill="var(--bg)">Watermelon</text>
+<text x="680" y="315" text-anchor="middle" font-weight="700" font-size="15" fill="var(--bg)">Seeds</text>
+<text x="680" y="236" text-anchor="middle" fill="currentColor" font-size="12">orchestrator</text>
+<text x="680" y="372" text-anchor="middle" fill="currentColor" font-size="12">knowledge base</text>
+<text x="610" y="304" text-anchor="middle" fill="currentColor" font-size="12">policy</text>
+<text x="752" y="304" text-anchor="middle" fill="currentColor" font-size="12">strategist</text>
+<!-- processing -->
+<path d="M622,406 C600,450 560,480 548,520" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="560" y="452" text-anchor="end" fill="currentColor">clip job</text>
+<circle cx="540" cy="568" r="36" fill="var(--panel)" stroke="currentColor" stroke-width="2"/>
+<text x="540" y="573" text-anchor="middle" font-weight="700" fill="currentColor">Clipper</text>
+<line x1="576" y1="568" x2="642" y2="568" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="609" y="558" text-anchor="middle" fill="currentColor">renders</text>
+<circle cx="680" cy="568" r="36" fill="var(--panel)" stroke="currentColor" stroke-width="2"/>
+<text x="680" y="573" text-anchor="middle" font-weight="700" fill="currentColor">QC</text>
+<line x1="716" y1="568" x2="782" y2="568" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="749" y="558" text-anchor="middle" fill="currentColor">passes</text>
+<circle cx="820" cy="568" r="36" fill="var(--panel)" stroke="currentColor" stroke-width="2"/>
+<text x="820" y="573" text-anchor="middle" font-weight="700" fill="currentColor">Packager</text>
+<text x="680" y="630" text-anchor="middle" fill="var(--mute)">cut, caption, 9:16 reframe, titles and hashtags</text>
+<!-- to distributor -->
+<path d="M846,542 C880,480 930,400 950,346" fill="none" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="912" y="468" fill="currentColor">ready clips</text>
+<line x1="800" y1="300" x2="914" y2="300" stroke="currentColor" stroke-width="2" marker-end="url(#ar)"/>
+<text x="858" y="290" text-anchor="middle" fill="currentColor">approve</text>
+<circle cx="960" cy="300" r="44" fill="var(--panel)" stroke="currentColor" stroke-width="2"/>
+<text x="960" y="305" text-anchor="middle" font-weight="700" fill="currentColor">Distributor</text>
+<!-- platforms -->
+<g>
+<rect x="1046" y="202" width="134" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="1113" y="224" text-anchor="middle" fill="currentColor">TikTok</text>
+<rect x="1046" y="252" width="134" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="1113" y="274" text-anchor="middle" fill="currentColor">Instagram Reels</text>
+<rect x="1046" y="302" width="134" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="1113" y="324" text-anchor="middle" fill="currentColor">YouTube Shorts</text>
+<rect x="1046" y="352" width="134" height="34" rx="17" fill="var(--panel)" stroke="currentColor"/><text x="1113" y="374" text-anchor="middle" fill="currentColor">X</text>
+</g>
+<g stroke="currentColor" fill="none" stroke-width="1.3" opacity=".75">
+<path d="M1004,296 C1025,296 1025,219 1046,219"/>
+<path d="M1004,298 C1025,298 1025,269 1046,269"/>
+<path d="M1004,302 C1025,302 1025,319 1046,319"/>
+<path d="M1004,304 C1025,304 1025,369 1046,369"/>
+</g>
+<!-- feedback -->
+<circle cx="960" cy="90" r="34" fill="var(--panel)" stroke="var(--brick)" stroke-width="2"/>
+<text x="960" y="95" text-anchor="middle" font-weight="700" fill="currentColor">Analyst</text>
+<path class="svgfb" d="M1113,202 C1113,120 1060,90 996,90" fill="none" stroke="var(--brick)" stroke-width="2.2" marker-end="url(#arb)"/>
+<text x="1100" y="122" text-anchor="end" fill="var(--brick)" font-weight="700">metrics</text>
+<path class="svgfb" d="M926,90 C820,90 720,110 694,178" fill="none" stroke="var(--brick)" stroke-width="2.2" marker-end="url(#arb)"/>
+<text x="812" y="82" text-anchor="middle" fill="var(--brick)" font-weight="700">what worked</text>
+<path class="svgfb" d="M600,210 C540,120 360,110 286,228" fill="none" stroke="var(--brick)" stroke-width="2.2" marker-end="url(#arb)"/>
+<text x="430" y="122" text-anchor="middle" fill="var(--brick)" font-weight="700">refined targets</text>
+</g>
+</svg>
+</div>
+<figcaption>Work flows clockwise from trend sources to platforms; learning flows back across the top. Nothing reaches the Clipper without passing the rights gate, and nothing publishes without the hub's policy check.</figcaption>
+<div class="key"><span>work and assets</span><span class="fb">feedback and learning</span></div>
+</figure>
+</div>
+</section>
+
+<section class="band" id="critique">
+<div class="wrap">
+<h2>What to change in the original three-agent design</h2>
+<div class="two">
+<div class="card"><h3>The real risk is rights, not code</h3>
+<p>Downloading YouTube videos breaches YouTube's terms unless the owner provides the file, and reposting other creators' clips invites copyright claims and strikes. TikTok, Instagram and YouTube all now demote or demonetise unoriginal and reused content, so even unclaimed reposts tend to get little reach. A clip network built on unlicensed footage grows accounts that can be taken down overnight.</p>
+<p><b>Fix:</b> a Rights gate that every lead must clear, recording the licence basis for each source.</p></div>
+<div class="card"><h3>The Clipper is three jobs</h3>
+<p>Finding the moment (language and audio understanding), cutting and rendering (deterministic video work) and packaging (titles, hooks, hashtags per platform) need different tools and fail in different ways. Split them so a bad title doesn't force a re-render, and add QC between render and publish.</p></div>
+<div class="card"><h3>The brain should be mostly boring</h3>
+<p>Use a durable workflow engine and a database as the hub. LLMs make judgments inside defined steps (is this a strong moment, which hook is better), but routing, retries, quotas and approvals are plain code. Agents that coordinate by chatting with each other are hard to debug and expensive.</p></div>
+<div class="card"><h3>Learning needs labels</h3>
+<p>"Learn from outcomes" only works if every post records its features: niche, speaker, hook type, length, caption style, posting hour, platform. The Analyst then compares like with like at fixed checkpoints (1 hour, 24 hours, 7 days) and the Strategist proposes changes, with you approving them.</p>
+<p><b>Built:</b> see <a href="#loop">the learning loop</a> below.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="agents">
+<div class="wrap">
+<h2>Eight agents, each with one job and one output</h2>
+<p>Your three become five working agents, plus three that make the system safe and self-improving.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Agent</th><th>Job</th><th>Produces</th><th>Built with</th><th>Autonomy</th></tr></thead>
+<tbody>
+<tr><td>Scout</td><td>Watches trends, scores videos by view velocity, engagement ratio and niche fit, flags saturation</td><td>Opportunity records with a score and reasons</td><td>Trends and YouTube APIs, LLM for relevance</td><td>Full</td></tr>
+<tr><td>Rights gate</td><td>Checks the source is licensed, opted-in, owned or public domain; logs the basis; blocks the rest</td><td>Cleared or rejected, with licence note</td><td>Allow-list of creators and programs, rules, LLM for edge cases</td><td>Full for allow-list; human for anything new</td></tr>
+<tr><td>Clipper</td><td>Transcribes, finds 5 to 10 moments with clean start and end points</td><td>Clip plan: timestamps, moment type, hook line, score</td><td>Speech-to-text with word timings, LLM, audio energy, scene cuts</td><td>Full</td></tr>
+<tr><td>Editor</td><td>Cuts, reframes to 9:16 on the speaker, burns captions, normalises audio</td><td>Rendered MP4s</td><td>FFmpeg, face tracking, subtitle styling</td><td>Full</td></tr>
+<tr><td>QC</td><td>Rejects clips with cut-off words, bad framing, silence, black frames, unsafe content</td><td>Pass or fail with reason</td><td>Rules on audio and frames, vision model spot check</td><td>Full; failures go to you</td></tr>
+<tr><td>Packager</td><td>Writes per-platform titles, captions, hashtags; credits the source</td><td>Post drafts per platform</td><td>LLM with your style guide and past winners</td><td>Full</td></tr>
+<tr><td>Distributor</td><td>Schedules and publishes within each platform's caps, tracks post IDs</td><td>Published posts</td><td>Platform APIs or a scheduling service</td><td>Manual approval first, then per-niche auto</td></tr>
+<tr><td>Analyst and Strategist</td><td>Collects metrics, attributes results to clip features, proposes weekly changes to Scout weights and niches</td><td>Performance table, weekly strategy memo</td><td>Analytics APIs, SQL, LLM summary</td><td>Proposes; you approve</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="hub">
+<div class="wrap">
+<h2>The central hub: shared state, events and a policy check</h2>
+<div class="two">
+<div>
+<p>Agents never call each other. Each one reads a job from the hub, writes its result back as a record, and emits an event; the orchestrator decides what runs next. That gives you one place to see every clip's history, retry failures and enforce quotas.</p>
+<h3>Parts of the hub</h3>
+<ul>
+<li><b>Orchestrator:</b> a local job queue in the Python engine, with retries, run by the app and by macOS launchd for daily schedules.</li>
+<li><b>State store:</b> SQLite tables for clients, sources, opportunities, clips, posts and metrics.</li>
+<li><b>Asset store:</b> a library folder you choose (internal or external drive), one folder per client.</li>
+<li><b>Knowledge base:</b> SQLite with a vector extension over transcripts, past winners and each client's style guide.</li>
+<li><b>Policy engine:</b> rights rules, approval mode per niche, daily caps per platform.</li>
+<li><b>Strategist loop:</b> after each metrics run, checks whether the results support a new playbook and, if so, proposes one for you to approve.</li>
+</ul>
+</div>
+<div>
+<h3>Event sequence</h3>
+<ol class="flow">
+<li><code>opportunity.found</code><span>Scout writes a scored lead</span></li>
+<li><code>rights.cleared</code><span>Rights gate attaches licence basis</span></li>
+<li><code>clip.planned</code><span>Clipper writes moments and timestamps</span></li>
+<li><code>clip.rendered</code><span>Editor stores MP4 and sidecar</span></li>
+<li><code>qc.passed</code><span>QC approves or returns with reason</span></li>
+<li><code>post.drafted</code><span>Packager writes platform copy</span></li>
+<li><code>post.approved</code><span>You, or the policy for proven niches</span></li>
+<li><code>post.published</code><span>Distributor stores platform post ID</span></li>
+<li><code>metrics.collected</code><span>Analyst at 1h, 24h and 7d</span></li>
+<li><code>strategy.proposed</code><span>When the evidence is strong enough; awaits your approval</span></li>
+<li><code>strategy.applied</code><span>Next jobs pick, cut and schedule with the playbook</span></li>
+<li><code>test.concluded</code><span>A hook or caption test reaches a verdict; you choose whether to adopt it</span></li>
+</ol>
+</div>
+</div>
+<h3>One clip record carries its whole history</h3>
+<button class="copy" id="cp" type="button">Copy record</button>
+<pre id="rec">{
+  "clip_id": "20261207_ExampleCast_MOTIVATION_a1B2c3D4e5F_01",
+  "source": { "youtube_id": "a1B2c3D4e5F", "channel": "ExampleCast",
+              "licence": "creator_program", "licence_ref": "program-agreement-2026-11" },
+  "moment": { "start": 1843.2, "end": 1901.7, "type": "motivational",
+              "hook": "Nobody is coming to save you.", "score": 0.82 },
+  "render": { "path": "clips/2026/12/07/...01.mp4", "aspect": "9:16", "captions": "burned" },
+  "qc": { "status": "warnings", "checks": [ { "id": "words", "status": "pass" },
+          { "id": "framing", "status": "warn", "detail": "A face is in frame 78% of the time." } ] },
+  "posts": [ { "platform": "youtube_shorts", "status": "scheduled", "at": "2026-12-07T18:00-05:00" } ],
+  "features": { "length_s": 58, "hook_style": "bold_claim", "caption_style": "karaoke",
+                "strategy_id": 4, "explore": false, "experiments": { "hook": 7, "caption": 8 } }
+}</pre>
+<p style="font-size:14px;color:var(--mute)">Sample record; channel and video ID are placeholders.</p>
+</div>
+</section>
+
+<section class="band" id="loop">
+<div class="wrap">
+<h2>The learning loop: results become a playbook you approve</h2>
+<p>Each workspace learns from its own posts. The Strategist reads the tracked results, proposes a playbook backed by evidence, and once you approve it, the playbook shapes how the next clips are picked, cut, captioned and scheduled. Then it measures whether that helped.</p>
+<ol class="flow">
+<li><code>1. Track</code><span>Stats for every post are collected hourly on day one, then less often. Views at 1 hour, 24 hours and 7 days are worked out from those snapshots so clips of different ages compare fairly.</span></li>
+<li><code>2. Compare</code><span>Each post's 24-hour views are divided by its platform's median, so a large TikTok audience doesn't make whatever TikTok did look best.</span></li>
+<li><code>3. Propose</code><span>Once 6 posts have 24-hour numbers, patterns holding across at least 3 posts with a 1.2× lift become suggestions, each with its evidence.</span></li>
+<li><code>4. Approve</code><span>In the Performance tab you untick anything you don't want, then choose Use this playbook or Dismiss. Nothing changes without you.</span></li>
+<li><code>5. Apply</code><span>New jobs follow the playbook; every clip records which playbook made it.</span></li>
+<li><code>6. Measure</code><span>Clips made with the playbook are compared with earlier clips once 3 of each are 24 hours old.</span></li>
+</ol>
+<h3>What a playbook can change</h3>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Suggestion</th><th>Learned from</th><th>What it changes</th></tr></thead>
+<tbody>
+<tr><td>Moment types</td><td>Which types (story, insight, controversial…) beat their platform's median</td><td>Told to Grok, and clips are re-ranked: Grok proposes a few extra moments and each score is multiplied by its type's weight, kept between 0.6× and 1.6×</td></tr>
+<tr><td>Clip length</td><td>The length range with the best lift</td><td>New clips target that range, for example 10 to 22 seconds</td></tr>
+<tr><td>Posting times</td><td>Best time of day, overall and per platform</td><td>The Post dialog offers the next good slot with one click</td></tr>
+<tr><td>Hook style</td><td>The strongest and weakest hooks so far</td><td>Given to Grok as examples to match in energy, not copy, when writing hooks and captions</td></tr>
+</tbody>
+</table>
+</div>
+<div class="two" style="margin-top:24px">
+<div class="card"><h3>Guarding against early luck</h3>
+<p>Thin evidence produces no suggestion. Weights are capped, and one clip per video is kept as a different style, chosen on raw quality, so the system keeps testing ideas the playbook would otherwise rule out.</p></div>
+<div class="card"><h3>Still needs real data</h3>
+<p>Verified against mock platform APIs only. It needs six or more real posts per workspace with 24-hour numbers, and a Grok key for type-based ranking; the offline scorer doesn't label moment types.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="tests">
+<div class="wrap">
+<h2>A/B tests: hook and caption styles, judged across clips</h2>
+<p>The playbook learns from whatever happened to be posted. A/B tests answer one question on purpose: which hook style, or which caption style, gets this audience to watch. Each new clip in a workspace is given one of the styles under test, keeping the groups even, and its results are compared at fixed checkpoints.</p>
+<div class="two">
+<div class="card"><h3>Why across clips, not one clip twice</h3>
+<p>Posting the same clip twice with different hooks looks like duplicate content to TikTok, Instagram and YouTube, and splits its audience. Giving different clips different styles avoids that. Many clips even out the differences between moments, and because the hooks come from the same pick of moments, only the style changes.</p></div>
+<div class="card"><h3>What's tested</h3>
+<p><b>Hook styles</b> (shown on screen for the first seconds): question, bold claim, curiosity gap, number, talk to 'you', story opener. Grok writes one hook per style for every clip, true to what is said, and the clip uses its assigned one.</p>
+<p><b>Caption styles:</b> Bold, Karaoke (spoken word lights up), Pop (one or two big words), Clean (sentence case on a dark box).</p></div>
+</div>
+<h3>How a winner is called</h3>
+<ol class="flow">
+<li><code>Score each clip</code><span>Each post's 24-hour views against its platform's usual, averaged on a log scale across the platforms the clip went to. One clip counts once, however many platforms it reached.</span></li>
+<li><code>Check at checkpoints</code><span>Only at 8, 16, 24, 32 and 40 rated clips per style, each time using the first clips per style, so looking every day can't manufacture a winner.</span></li>
+<li><code>Test the gap</code><span>A permutation test compares the leader with every other style. It wins with p below 0.016 at a check (stricter for three-way tests) and a lead of at least 10%. In simulations with no real difference, about 5% of tests falsely named a winner.</span></li>
+<li><code>Stop or adopt</code><span>No winner by 40 clips per style means no reliable difference. A winner is offered as the workspace default; you decide.</span></li>
+</ol>
+<p style="font-size:14px;color:var(--mute)">One hook test and one caption test can run at once. Clips made without Grok stay out of hook tests. Verified against mock platform APIs and simulated results only.</p>
+</div>
+</section>
+
+<section class="band" id="local">
+<div class="wrap">
+<h2>Runs on your Mac, one workspace per client</h2>
+<div class="two">
+<div class="card"><h3>On the Mac</h3>
+<p>A Tauri app in the Dock for review and approvals, plus a Python engine in the background for transcription (MLX Whisper), moment finding and FFmpeg rendering. Data lives in SQLite; media in a library folder; API keys and client logins in the macOS Keychain.</p>
+<p>Needs the internet only for Grok, YouTube research and publishing. A background agent (launchd) posts scheduled clips and refreshes stats every 5 minutes, even with the app closed; it is on, and runs while you are logged in and the Mac is awake.</p></div>
+<div class="card"><h3>Client workspaces</h3>
+<p>Each client has its own brand kit (fonts, caption style, colours, logo), niche codes, connected accounts, approval rules and folders. Nothing crosses between workspaces.</p>
+<p>For client footage the Rights gate becomes a signed authorisation on file: editing, publishing and account access.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="stack">
+<div class="wrap">
+<h2>Recommended stack, and where each piece is gated</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Function</th><th>Recommended</th><th>Alternatives</th><th>Watch out for</th></tr></thead>
+<tbody>
+<tr><td>Reasoning</td><td>Grok via the xAI API, behind a thin adapter</td><td>Claude, GPT, Gemini (strong on native video input)</td><td>Keep prompts and scoring model-agnostic so you can swap per task on cost and quality</td></tr>
+<tr><td>Trends</td><td>Google Trends API, YouTube most-popular charts</td><td>Exploding Topics, Glimpse, Reddit API, X API, news APIs</td><td>Google's official Trends API launched as a limited alpha in 2025; pytrends is unofficial and breaks. X API tiers are costly</td></tr>
+<tr><td>Video metadata</td><td>YouTube Data API v3</td><td>None official</td><td>Default 10,000 units a day; a search costs 100, a videos lookup 1. Poll channels and playlists, search sparingly</td></tr>
+<tr><td>Source videos</td><td>A YouTube link, downloaded on the Mac by yt-dlp (up to 1080p, kept and reused)</td><td>A video file from the creator or program; your own recordings</td><td>YouTube's terms only allow downloading where YouTube offers it, and the YouTube API has no download, so use links to your own or clients' videos. Private videos need the file. yt-dlp needs Deno and an occasional update when YouTube changes</td></tr>
+<tr><td>Speech to text</td><td>MLX Whisper, on your Mac's GPU</td><td>Deepgram, AssemblyAI as cloud fallback</td><td>Word-level timestamps for clean cuts and captions; no per-minute cost, audio stays local</td></tr>
+<tr><td>Video</td><td>FFmpeg with Apple VideoToolbox encoding, face tracking</td><td>OpusClip, Vizard as a buy-not-build comparison</td><td>Hardware encoding on Apple Silicon keeps renders fast</td></tr>
+<tr><td>App and orchestration</td><td>Tauri app, Python engine, SQLite, launchd</td><td>SwiftUI shell if Mac-only forever</td><td>Scheduled runs and posts need the Mac awake, or hand timed posts to a scheduler</td></tr>
+<tr><td>Publishing</td><td>Native APIs per platform</td><td>Ayrshare, Buffer, Metricool for MVP</td><td>Posting to clients' accounts through your own app needs Meta, TikTok and Google app reviews; a multi-client scheduler avoids that at first</td></tr>
+<tr><td>Analytics</td><td>YouTube Analytics API, Instagram Insights, TikTok API metrics</td><td>Aggregator dashboards</td><td>Metrics arrive late and differently per platform; normalise to views per hour at fixed checkpoints</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band" id="limits">
+<div class="wrap">
+<h2>Platform limits that shape the design</h2>
+<div class="two">
+<ul>
+<li><span class="warn">YouTube uploads:</span> each upload uses a large share of the daily quota (about 1,600 units, so roughly six a day on the default), and uploads from unverified API projects stay private until Google audits the app.</li>
+<li><span class="warn">TikTok:</span> the Content Posting API needs an app review; until it passes, posts can only be private.</li>
+<li><span class="warn">Instagram:</span> Reels publishing needs a Business or Creator account linked to a Facebook Page, and a rolling 24-hour publishing cap per account.</li>
+<li><span class="warn">Originality rules:</span> YouTube's reused-content and inauthentic-content policies, TikTok's For You eligibility rules and Instagram's originality ranking all reward added value: commentary, editing, context.</li>
+</ul>
+<ul>
+<li><span class="warn">Spam and automation:</span> networks of near-identical accounts and mass posting breach every platform's rules. Run a few owned brand accounts, not a farm.</li>
+<li><span class="warn">Disclosure:</span> credit the source in every caption and label paid or sponsored clipping where the program or platform requires it.</li>
+<li><span class="warn">Likeness and context:</span> clips of real people saying "controversial" things, cut short, can misrepresent them. QC should check the clip keeps the speaker's meaning.</li>
+<li><span class="warn">Cost:</span> the expensive line items are rendering, transcription minutes and premium APIs, not LLM calls. Track cost per published clip from day one.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="files">
+<div class="wrap">
+<h2>Naming and folders: add the source ID</h2>
+<p>Your convention is good; add the YouTube video ID so every file traces back without a database lookup, keep channel names ASCII PascalCase, and use a fixed list of niche codes.</p>
+<pre>Clients/{ClientCode}/clips/YYYY/MM/DD/YYYYMMDD_Channel_NICHE_VideoID_NN.mp4
+20261207_ExampleCast_MOTIVATION_a1B2c3D4e5F_01.mp4
+20261207_ExampleCast_MOTIVATION_a1B2c3D4e5F_01.json   (sidecar: the clip record above)
+
+Clients/{ClientCode}/
+  sources/{VideoID}/          downloaded video, transcript, YouTube details, authorisation note
+  clips/2026/12/07/           renders and sidecars
+  published/{platform}/       post IDs and captions as posted
+  rejected/                   QC failures with reasons, kept for learning
+  brand/                      fonts, logo, caption style</pre>
+<p>Suggested niche codes: MOTIVATION, BUSINESS, FINANCE, TECH, SPORTS, COMEDY, HEALTH, POLITICS, CULTURE. Changing the list later is cheap; letting agents invent codes is not.</p>
+</div>
+</section>
+
+<section class="band" id="roadmap">
+<div class="wrap">
+<h2>Roadmap: where the build stands</h2>
+<p>Status on 7 December 2026. Phase 1 is built, and most of the posting, QC, background scheduling, tracking and learning planned for later phases was built early. Every built piece has been tested against mock platform APIs and a test database, not yet with real accounts or a real week of posting, so no phase's "done when" goal has been measured yet. Background running was turned on on this Mac on 7 December and its first run completed cleanly; with no real accounts connected yet, it has nothing to post or track.</p>
+<div class="key2" aria-label="Status key"><span class="st b">Built</span> in the app &nbsp; <span class="st p">Partly</span> some of it &nbsp; <span class="st n">Not started</span> &nbsp; <span class="st y">Yours</span> a step for you, not code</div>
+<div class="phases">
+<div class="ph"><span class="when">Weeks 1 to 2</span><b>Phase 0: foundations</b><span class="count">Your steps</span>
+<ul class="status">
+<li><span class="st y">Yours</span><span>Pick sourcing model and two niches</span></li>
+<li><span class="st y">Yours</span><span>Join creator clipping programs or sign partners</span></li>
+<li><span class="st y">Yours</span><span>Create brand accounts; start API app reviews now, they take weeks<small>Setup steps are in POSTING_SETUP.md. Until reviews pass, YouTube uploads are private and TikTok posts are private or drafts.</small></span></li>
+<li><span class="st y">Yours</span><span>Collect a signed authorisation from each client<small>The app records each workspace's rights basis and copies it onto every source.</small></span></li>
+</ul>
+<p class="done">Done when you hold rights to 20 source videos.</p></div>
+<div class="ph"><span class="when">Weeks 3 to 6</span><b>Phase 1: MVP clipper</b><span class="count">4 of 4 built</span>
+<ul class="status">
+<li><span class="st b">Built</span><span>Mac app: pick a client, paste a YouTube link, get a transcript and 5 to 10 clip plans<small>Tauri app in the Dock, a workspace per client. The link shows the video's title and channel and is downloaded when the job starts; a file still works as a fallback. MLX Whisper on the Mac, Grok or an offline scorer.</small></span></li>
+<li><span class="st b">Built</span><span>Auto-render 9:16 with captions and sidecar JSON<small>Plus speaker tracking that follows whoever is talking, four caption styles and an on-screen hook.</small></span></li>
+<li><span class="st b">Built</span><span>You review and post by hand or through a scheduler<small>Approve or reject each clip; posting from the app came in Phase 2.</small></span></li>
+<li><span class="st b">Built</span><span>Log every post's features<small>SQLite and a JSON record per clip: moment type, hook, styles, length, playbook, tests.</small></span></li>
+</ul>
+<p class="done">Done when 70% of clips are postable without edits. Not measured yet; the app records every approval and rejection, so it can be once real videos go through.</p></div>
+<div class="ph"><span class="when">Months 2 to 3</span><b>Phase 2: connected agents</b><span class="count">3 built, 2 partly, 1 not started</span>
+<ul class="status">
+<li><span class="st n">Not started</span><span>Scout scores leads daily from trends and channel watchlists<small>You choose every source video for now.</small></span></li>
+<li><span class="st p">Partly</span><span>Rights gate<small>Rights basis recorded per workspace and per source, but nothing checks or blocks a source. Deferred by decision: not needed while every source is your own or a client's authorised footage; build it with the Scout.</small></span></li>
+<li><span class="st b">Built</span><span>QC<small>Nine checks on every clip before you see it: words cut in half or mid-sentence starts and ends, dead air, loudness and clipping, black or frozen frames, a face in the crop, blurry enlargement, length, strong language and Grok's content flags. A failed clip can only be approved as "Approve anyway", and posting refuses it otherwise.</small></span></li>
+<li><span class="st p">Partly</span><span>Packager<small>Grok writes TikTok, Reels and Shorts captions in the same call that picks moments; there is no separate style guide or source credit step.</small></span></li>
+<li><span class="st b">Built</span><span>Distributor schedules with approval queue<small>Posts to YouTube Shorts, TikTok (direct or as drafts) and Instagram Reels; only approved clips can post. YouTube schedules on its servers; TikTok and Reels schedules go out from a background agent every 5 minutes, even with the app closed, while the Mac is awake. Notifications when posts go out or fail. Background running is on.</small></span></li>
+<li><span class="st b">Built</span><span>Analyst collects 1h, 24h, 7d metrics<small>Performance tab: views, engagement, followers, what's working, breakdowns by platform, niche, type, length and time.</small></span></li>
+</ul>
+<p class="done">Done when the loop runs daily with one approval session. Posting, stats, tests and playbook checks now run in the background; with no Scout, you still choose and add each source video.</p></div>
+<div class="ph"><span class="when">Months 4 to 6</span><b>Phase 3: learning organism</b><span class="count">2 built, 1 partly, 1 not started</span>
+<ul class="status">
+<li><span class="st b">Built</span><span>Strategist proposes playbooks for approval<small>Moment types, length, posting times and hook examples, with one exploration clip per video. See <a href="#loop">Learning loop</a>.</small></span></li>
+<li><span class="st b">Built</span><span>A/B test hooks and caption styles<small>Balanced across clips, judged at fixed checkpoints. See <a href="#tests">A/B tests</a>.</small></span></li>
+<li><span class="st n">Not started</span><span>Auto-publish for niches with a clean QC record<small>QC is now in place, so this is the next step when you want it. Every post still needs your approval.</small></span></li>
+<li><span class="st p">Partly</span><span>Add accounts and languages only where results hold<small>Several accounts per platform per workspace work; there is no translation or dubbing.</small></span></li>
+</ul>
+<p class="done">Done when strategy changes measurably lift views per clip. The playbook panel shows this comparison once 3 clips made with it and 3 made before it are 24 hours old.</p></div>
+</div>
+<h3>Suggested next steps</h3>
+<ol>
+<li><b>Run it for real:</b> finish the app reviews, connect one workspace and post for two weeks. That's the first real test of posting, tracking and the 70% goal.</li>
+<li><b>Scout, with a rights gate:</b> deferred for now. If you start sourcing other creators' videos, build the rights gate (an allow-list of cleared creators and programs) with the Scout, so it only surfaces videos you can use.</li>
+</ol>
+</div>
+</section>
+
+<section class="band" id="questions">
+<div class="wrap">
+<h2>Open questions to settle before building</h2>
+<ol>
+<li><b>What is Ergo here?</b> The app now runs locally, so this only matters if Ergo is a tool the app should connect to.</li>
+<li><b>Which sourcing model?</b> Creator clipping programs, direct partnerships, your own content, or commentary-led edits. This decides the Rights gate's rules.</li>
+<li><b>Client agreements:</b> what each client authorises: editing, publishing, connecting their accounts.</li>
+<li><b>Budget and volume?</b> Clips per day and monthly spend cap set the render and API choices.</li>
+<li><b>Grok only, or best model per task?</b> The adapter keeps both open; the choice affects cost.</li>
+</ol>
+</div>
+</section>
+
+<script>
+{
+const b=document.getElementById('cp'),r=document.getElementById('rec');
+b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(r.textContent);b.textContent='Copied'}catch(e){b.textContent='Select and copy the text below'}setTimeout(()=>{b.textContent='Copy record'},2000)});
+}
+</script>
+</body>
+</html>
