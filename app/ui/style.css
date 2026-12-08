@@ -10,7 +10,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .side{background:var(--side);border-right:1px solid var(--rule);display:flex;flex-direction:column;padding:0 12px 14px;gap:4px;overflow-y:auto}
 .drag{height:38px;flex:none}
 .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;padding:4px 6px 14px}
-.brand img{width:28px;height:28px}
+.brand img{width:32px;height:32px}
 .label{font-size:12px;font-weight:600;color:var(--mute);padding:6px 8px 2px}
 #clients button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:7px}
 #clients button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
