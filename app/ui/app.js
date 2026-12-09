@@ -504,29 +504,51 @@ function schedulerText(st) {
 }
 
 // ---------- accounts ----------
-async function loadAccounts() {
-  if (!state.current) return;
-  state.accounts = await engine('accounts', '--client', state.current.code);
-  $('acctList').replaceChildren(...(state.accounts.length ? state.accounts.map((a) => h('span', { class: 'acct' },
-    h('b', {}, PLAT[a.platform]), a.name,
-    h('button', { type: 'button', title: 'Disconnect', 'aria-label': `Disconnect ${a.name}`, onclick: async () => {
-      await engine('disconnect', '--id', a.id); toast(`Disconnected ${a.name}`); await loadAccounts();
-    } }, '×'))) : [h('span', { class: 'muted small' }, 'None connected')]));
+// One card per platform: brand mark, handle, status, and Connect when it's missing.
+const BRAND = {
+  instagram: { name: 'Instagram Reels', note: 'Posts go live', svg: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r="1" fill="currentColor" stroke="none"/>' },
+  tiktok: { name: 'TikTok', note: 'Drafts to your Inbox', svg: '<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.2 4.3 5 4.6"/>' },
+  youtube: { name: 'YouTube Shorts', note: 'Private uploads for now', svg: '<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.2 9.3v5.4l4.6-2.7z" fill="currentColor"/>' },
+};
+const ORDER = ['instagram', 'tiktok', 'youtube'];
+function mark(p) {
+  const s = h('span', { class: `bmark ${p}`, 'aria-hidden': 'true' });
+  s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${BRAND[p].svg}</svg>`;
+  return s;
 }
-
-document.querySelector('.connect').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-connect]');
-  if (!b || !state.current) return;
-  const p = b.dataset.connect;
+async function connect(p, btn) {
+  if (!state.current) return;
   if (p === 'instagram') { $('igToken').value = ''; $('igUser').value = ''; $('igErr').textContent = ''; $('igDlg').showModal(); return; }
   toast(`Finish signing in to ${PLAT[p]} in your browser…`);
-  b.disabled = true;
+  btn.disabled = true;
   try {
     const r = await engine('connect', '--client', state.current.code, '--platform', p);
     toast(`Connected ${r.name}`);
     await loadAccounts();
-  } catch (err) { toast(String(err)); } finally { b.disabled = false; }
-});
+  } catch (err) { toast(String(err)); } finally { btn.disabled = false; }
+}
+async function loadAccounts() {
+  if (!state.current) return;
+  state.accounts = await engine('accounts', '--client', state.current.code);
+  $('acctList').replaceChildren(...ORDER.map((p) => {
+    const mine = state.accounts.filter((a) => a.platform === p);
+    const B = BRAND[p];
+    if (!mine.length) {
+      return h('div', { class: `acct off ${p}` }, mark(p),
+        h('div', { class: 'ai' }, h('b', {}, B.name), h('span', { class: 'st' }, 'Not connected')),
+        h('button', { type: 'button', class: 'conn', onclick: (e) => connect(p, e.currentTarget) }, 'Connect'));
+    }
+    return h('div', { class: `acct ${p}` }, mark(p),
+      h('div', { class: 'ai' }, h('b', {}, B.name), h('span', { class: 'hd' }, mine.map((a) => a.name).join(', ')),
+        h('span', { class: 'st' }, h('i', {}), B.note)),
+      ...mine.map((a) => h('button', { type: 'button', class: 'x', title: `Disconnect ${a.name}`, 'aria-label': `Disconnect ${a.name}`, onclick: async () => {
+        if (!confirm(`Disconnect ${a.name} from ${B.name}?`)) return;
+        await engine('disconnect', '--id', a.id); toast(`Disconnected ${a.name}`); await loadAccounts();
+      } }, '×')));
+  }));
+  renderLoop();
+}
+
 $('igCancel').addEventListener('click', () => $('igDlg').close());
 $('igForm').addEventListener('submit', async (e) => {
   e.preventDefault();
