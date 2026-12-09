@@ -90,7 +90,9 @@ async function openClient() {
 async function loadJobs() {
   if (!state.current) return;
   const jobs = await engine('jobs', '--client', state.current.code);
-  const recent = jobs.filter((j) => j.status === 'running' || state.live[j.id] || (Date.now() / 1000 - (j.finished || 0) < 3600)).slice(0, 5);
+  state.jobs = jobs;
+  renderLoop();
+  const recent =jobs.filter((j) => j.status === 'running' || state.live[j.id] || (Date.now() / 1000 - (j.finished || 0) < 3600)).slice(0, 5);
   $('jobs').replaceChildren(...recent.map((j) => {
     const live = state.live[j.id] || {};
     const status = live.status || j.status;
@@ -232,7 +234,60 @@ async function loadClips() {
   renderClips();
 }
 
+// ---------- seed loop ----------
+// One strip that shows where everything is: input, cut, QC, review, post, learn, and back to cut.
+function showClips(filter) {
+  state.filter = filter;
+  if (state.view !== 'clips') document.querySelector('#viewTabs [data-v="clips"]').click();
+  renderClips();
+  $('filter').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function renderLoop() {
+  if (!state.current) return;
+  const clips = state.clips || [], posts = (state.posts || []).filter((p) => p.status !== 'cancelled');
+  const jobs = state.jobs || [];
+  const running = jobs.find((j) => j.status === 'running' || state.live[j.id]?.status === 'running');
+  const live = running ? state.live[running.id] || {} : {};
+  const pct = running ? Math.round((live.pct ?? 0.03) * 100) : 0;
+  const issues = clips.filter((c) => c.status !== 'rejected' && (c.qc_status === 'failed' || c.qc_status === 'warnings')).length;
+  const checked = clips.filter((c) => c.qc_status).length;
+  const review = clips.filter((c) => c.status === 'review').length;
+  const postedIds = new Set(posts.map((p) => p.clip_id));
+  const waiting = clips.filter((c) => c.status === 'approved' && !postedIds.has(c.id)).length;
+  const out = posts.filter((p) => ['posted', 'draft', 'scheduled'].includes(p.status)).length;
+  const queued = posts.filter((p) => ['queued', 'posting', 'processing'].includes(p.status)).length;
+  const failed = posts.filter((p) => p.status === 'failed').length;
+  const views = posts.reduce((s, p) => s + (p.views || 0), 0);
+  const st = state.strategy;
+  const learn = st?.proposal ? 'New playbook to review' : st?.active ? 'Playbook on' : st ? `${st.rated ?? 0} of ${st.min_rated ?? 0} posts to a playbook` : 'Tracking views';
+  const S = [
+    { k: 'input', n: '01', name: 'Input', v: jobs.length, unit: jobs.length === 1 ? 'video' : 'videos', sub: running ? running.channel : 'Paste a link', go: () => $('fUrl').focus() },
+    { k: 'cut', n: '02', name: 'Cut', v: running ? `${pct}%` : clips.length, unit: running ? 'running' : 'clips', sub: running ? (live.msg || running.stage || 'Working') : 'On this Mac', go: () => showClips('all'), pct: running ? pct : null },
+    { k: 'qc', n: '03', name: 'QC', v: issues || checked, unit: issues ? (issues === 1 ? 'issue' : 'issues') : 'checked', sub: issues ? 'Worth a look' : 'All clear', go: () => showClips('qc'), warn: issues > 0 },
+    { k: 'review', n: '04', name: 'Review', v: review, unit: 'waiting', sub: review ? 'Needs your call' : 'Nothing waiting', go: () => showClips('review') },
+    { k: 'post', n: '05', name: 'Post', v: out, unit: 'out', sub: failed ? `${failed} failed` : queued ? `${queued} queued` : waiting ? `${waiting} approved, not posted` : `${state.accounts?.length || 0} channels linked`, go: () => showClips('approved'), warn: failed > 0 },
+    { k: 'learn', n: '06', name: 'Learn', v: fmtN(views), unit: 'views', sub: learn, go: () => document.querySelector('#viewTabs [data-v="perf"]').click() },
+  ];
+  const [focus, next] = running ? ['cut', `Cutting clips from ${running.channel}: ${pct}%`]
+    : failed ? ['post', `${failed} post${failed === 1 ? '' : 's'} failed. Open Approved to retry.`]
+    : issues ? ['qc', `${issues} clip${issues === 1 ? ' has' : 's have'} QC notes to look at.`]
+    : review ? ['review', `${review} clip${review === 1 ? ' is' : 's are'} waiting for your review.`]
+    : waiting ? ['post', `${waiting} approved clip${waiting === 1 ? ' is' : 's are'} ready to post.`]
+    : st?.proposal ? ['learn', 'A new playbook is ready in Performance.']
+    : ['input', 'All caught up. Paste a link to start the next video.'];
+  $('loopNext').replaceChildren(h('b', {}, 'Next'), next);
+  $('stages').replaceChildren(...S.map((s) => h('li', { class: `stage${s.k === focus ? ' focus' : ''}${s.warn ? ' warn' : ''}${s.pct != null ? ' live' : ''}` },
+    h('button', { type: 'button', onclick: s.go, 'aria-current': s.k === focus ? 'step' : null },
+      h('span', { class: 'node', 'aria-hidden': 'true' }),
+      h('span', { class: 'sn' }, s.n, ' ', s.name),
+      h('span', { class: 'sv' }, String(s.v), h('small', {}, s.unit)),
+      h('span', { class: 'ss' }, s.sub),
+      s.pct != null ? h('span', { class: 'sbar' }, h('i', { style: `width:${Math.max(3, s.pct)}%` })) : null))));
+}
+
 function renderClips() {
+  renderLoop();
   const inView = (c, f) => f === 'all' || (f === 'qc' ? c.status !== 'rejected' && (c.qc_status === 'failed' || c.qc_status === 'warnings') : c.status === f);
   const list = state.clips.filter((c) => inView(c, state.filter));
   for (const b of $('filter').children) {
@@ -711,6 +766,7 @@ async function loadStrategy() {
   const act = st.active;
   $('pbLine').hidden = !act;
   if (act) $('pbLine').replaceChildren(h('b', {}, 'Playbook on: '), act.data.recs.map((r) => r.title).join(' · '), '. New clips follow it, with one per video kept for exploration.');
+  renderLoop();
   if (state.view === 'perf') renderStrategy();
 }
 
