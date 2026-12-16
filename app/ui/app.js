@@ -260,7 +260,7 @@ function renderLoop() {
   const failed = posts.filter((p) => p.status === 'failed').length;
   const views = posts.reduce((s, p) => s + (p.views || 0), 0);
   const st = state.strategy;
-  const learn = st?.proposal ? 'New playbook to review' : st?.active ? 'Playbook on' : st ? `${st.rated ?? 0} of ${st.min_rated ?? 0} posts to a playbook` : 'Tracking views';
+  const learn = st?.proposal ? 'New playbook to review' : st?.active ? 'Playbook on' : st ? ((st.rated ?? 0) >= (st.min_rated ?? 0) ? 'Enough data for a playbook' : `${st.rated ?? 0} of ${st.min_rated ?? 0} posts to a playbook`) : 'Tracking views';
   const S = [
     { k: 'input', n: '01', name: 'Input', v: jobs.length, unit: jobs.length === 1 ? 'video' : 'videos', sub: running ? running.channel : 'Paste a link', go: () => $('fUrl').focus() },
     { k: 'cut', n: '02', name: 'Cut', v: running ? `${pct}%` : clips.length, unit: running ? 'running' : 'clips', sub: running ? (live.msg || running.stage || 'Working') : 'On this Mac', go: () => showClips('all'), pct: running ? pct : null },
