@@ -302,16 +302,11 @@ function renderClips() {
   $('clips').replaceChildren(...list.map(clipCard));
 }
 
+// Lean list: one row per clip with what matters at a glance. Click a row to dig deeper and preview it.
+const QC_SHORT = { passed: ['ok', '✓', 'QC passed'], warnings: ['warn', '!', 'QC warning'], failed: ['bad', '✕', 'QC failed'] };
 function clipCard(c) {
   let posts = {};
   try { posts = JSON.parse(c.posts || '{}'); } catch {}
-  const names = { tiktok: 'TikTok', instagram: 'Reels', youtube_shorts: 'Shorts' };
-  const keys = Object.keys(names).filter((k) => posts[k]);
-  const post = h('div', { class: 'post' }, keys.length ? posts[keys[0]] : 'No captions generated.');
-  const tabs = h('div', { class: 'tabs' }, ...keys.map((k, i) => h('button', {
-    type: 'button', class: i === 0 ? 'on' : '',
-    onclick: (e) => { post.textContent = posts[k]; for (const b of tabs.children) b.classList.toggle('on', b === e.currentTarget); },
-  }, names[k])));
   const setStatus = async (s, override) => {
     try { await engine('clip-status', '--id', c.id, '--status', s, ...(override ? ['--override'] : [])); }
     catch (e) { toast(String(e)); return; }
@@ -320,31 +315,61 @@ function clipCard(c) {
     renderClips();
   };
   const qcFailed = c.qc_status === 'failed' && !c.qc_override;
-  return h('article', { class: 'clip' },
-    h('video', { src: T.core.convertFileSrc(c.path), poster: c.thumb ? T.core.convertFileSrc(c.thumb) : null, controls: true, preload: 'none', playsInline: true }),
-    h('div', { class: 'body' },
-      h('div', { class: 'meta' }, h('span', { class: `pill ${c.status}` }, c.status === 'review' ? 'To review' : c.status[0].toUpperCase() + c.status.slice(1)),
-        h('span', {}, `${fmt(c.start)} to ${fmt(c.end)}`), h('span', {}, `${Math.round(c.end - c.start)}s`),
-        c.type ? h('span', {}, c.type) : null, c.score != null ? h('span', {}, `score ${Number(c.score).toFixed(2)}`) : null,
-        c.caption_style ? h('span', { class: 'tag', title: c.caption_exp ? 'In a caption style test' : 'Caption style' }, `${styleLabel('caption', c.caption_style)} captions${c.caption_exp ? ' · test' : ''}`) : null,
-        c.hook_style ? h('span', { class: 'tag', title: c.hook_exp ? 'In a hook style test' : 'Hook style' }, `${styleLabel('hook', c.hook_style)} hook${c.hook_exp ? ' · test' : ''}`) : null),
-      h('h3', {}, c.title || c.id),
-      c.hook ? h('p', {}, `Hook: ${c.hook}`) : null,
-      c.reason ? h('p', { class: 'muted small' }, c.reason) : null,
-      qcBlock(c),
-      tabs, post,
-      postChips(c),
-      h('div', { class: 'acts' },
-        c.status === 'approved' ? (qcFailed
-          ? h('button', { type: 'button', class: 'ap anyway', title: 'This clip failed QC after it was approved. Approve it anyway to post it.', onclick: () => setStatus('approved', true) }, 'Approve anyway to post')
-          : h('button', { type: 'button', class: 'post', onclick: () => openPostDlg(c, posts) }, 'Post…')) : null,
-        c.status !== 'approved' ? (qcFailed
-          ? h('button', { type: 'button', class: 'ap anyway', title: 'This clip failed QC. Approving it anyway lets it be posted.', onclick: () => setStatus('approved', true) }, 'Approve anyway')
-          : h('button', { type: 'button', class: 'ap', onclick: () => setStatus('approved') }, 'Approve')) : null,
-        c.status !== 'rejected' ? h('button', { type: 'button', class: 'rj', onclick: () => setStatus('rejected') }, 'Reject') : null,
-        c.status !== 'review' ? h('button', { type: 'button', onclick: () => setStatus('review') }, 'Back to review') : null,
-        h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(post.textContent); toast('Caption copied'); } catch { toast('Copy failed'); } } }, 'Copy caption'),
-        h('button', { type: 'button', onclick: () => invoke('reveal', { path: c.path }) }, 'Show in Finder'))));
+  const open = state.openClip === c.id;
+  const toggle = () => { state.openClip = open ? null : c.id; renderClips(); };
+  const qc = QC_SHORT[c.qc_status];
+  const ps = (state.posts || []).filter((p) => p.clip_id === c.id && p.status !== 'cancelled');
+  const thumb = c.thumb
+    ? h('img', { class: 'th', src: T.core.convertFileSrc(c.thumb), alt: '', loading: 'lazy' })
+    : h('video', { class: 'th', src: `${T.core.convertFileSrc(c.path)}#t=1`, preload: 'metadata', muted: true, 'aria-hidden': 'true' });
+  // The one next step for this clip, kept on the row so you rarely need to open it.
+  const quick = c.status === 'approved'
+    ? (qcFailed ? null : (ps.length ? null : h('button', { type: 'button', class: 'q post', onclick: () => openPostDlg(c, posts) }, 'Post…')))
+    : c.status === 'review' && !qcFailed ? h('button', { type: 'button', class: 'q ap', onclick: () => setStatus('approved') }, 'Approve') : null;
+  const head = h('div', { class: 'rowHead' },
+    h('button', { type: 'button', class: 'rowMain', 'aria-expanded': String(open), onclick: toggle },
+      thumb,
+      h('span', { class: 'rt' }, h('b', {}, c.title || c.id),
+        h('span', { class: 'rs' }, `${Math.round(c.end - c.start)}s`, h('i', {}, '·'), `${fmt(c.start)}–${fmt(c.end)}`,
+          c.score != null ? [h('i', {}, '·'), `score ${Number(c.score).toFixed(2)}`] : null)),
+      h('span', { class: `qcb ${qc ? qc[0] : 'none'}`, title: qc ? qc[2] + (c.qc_override ? ' · approved anyway' : '') : 'QC not run' }, qc ? qc[1] : '–'),
+      h('span', { class: 'pmarks' }, ...ps.map((p) => { const m = mark(p.platform); m.classList.add('mini', p.status); m.title = `${PLAT[p.platform]}: ${STATUS[p.status] || p.status}`; return m; })),
+      h('span', { class: `pill ${c.status}` }, c.status === 'review' ? 'To review' : c.status[0].toUpperCase() + c.status.slice(1))),
+    h('span', { class: 'quick' }, quick),
+    h('button', { type: 'button', class: 'chev', 'aria-label': open ? 'Close details' : 'Open details', onclick: toggle }, open ? '−' : '+'));
+  if (!open) return h('article', { class: 'clip row' }, head);
+
+  const names = { tiktok: 'TikTok', instagram: 'Reels', youtube_shorts: 'Shorts' };
+  const keys = Object.keys(names).filter((k) => posts[k]);
+  const post = h('div', { class: 'post' }, keys.length ? posts[keys[0]] : 'No captions generated.');
+  const tabs = h('div', { class: 'tabs' }, ...keys.map((k, i) => h('button', {
+    type: 'button', class: i === 0 ? 'on' : '',
+    onclick: (e) => { post.textContent = posts[k]; for (const b of tabs.children) b.classList.toggle('on', b === e.currentTarget); },
+  }, names[k])));
+  return h('article', { class: 'clip row open' }, head,
+    h('div', { class: 'deep' },
+      h('video', { src: T.core.convertFileSrc(c.path), poster: c.thumb ? T.core.convertFileSrc(c.thumb) : null, controls: true, preload: 'metadata', playsInline: true }),
+      h('div', { class: 'body' },
+        h('div', { class: 'meta' },
+          c.type ? h('span', {}, c.type) : null,
+          c.caption_style ? h('span', { class: 'tag', title: c.caption_exp ? 'In a caption style test' : 'Caption style' }, `${styleLabel('caption', c.caption_style)} captions${c.caption_exp ? ' · test' : ''}`) : null,
+          c.hook_style ? h('span', { class: 'tag', title: c.hook_exp ? 'In a hook style test' : 'Hook style' }, `${styleLabel('hook', c.hook_style)} hook${c.hook_exp ? ' · test' : ''}`) : null),
+        c.hook ? h('p', {}, h('span', { class: 'k' }, 'Hook'), c.hook) : null,
+        c.reason ? h('p', { class: 'muted small' }, h('span', { class: 'k' }, 'Why'), c.reason) : null,
+        qcBlock(c),
+        tabs, post,
+        postChips(c),
+        h('div', { class: 'acts' },
+          c.status === 'approved' ? (qcFailed
+            ? h('button', { type: 'button', class: 'ap anyway', title: 'This clip failed QC after it was approved. Approve it anyway to post it.', onclick: () => setStatus('approved', true) }, 'Approve anyway to post')
+            : h('button', { type: 'button', class: 'post', onclick: () => openPostDlg(c, posts) }, 'Post…')) : null,
+          c.status !== 'approved' ? (qcFailed
+            ? h('button', { type: 'button', class: 'ap anyway', title: 'This clip failed QC. Approving it anyway lets it be posted.', onclick: () => setStatus('approved', true) }, 'Approve anyway')
+            : h('button', { type: 'button', class: 'ap', onclick: () => setStatus('approved') }, 'Approve')) : null,
+          c.status !== 'rejected' ? h('button', { type: 'button', class: 'rj', onclick: () => setStatus('rejected') }, 'Reject') : null,
+          c.status !== 'review' ? h('button', { type: 'button', onclick: () => setStatus('review') }, 'Back to review') : null,
+          h('button', { type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(post.textContent); toast('Caption copied'); } catch { toast('Copy failed'); } } }, 'Copy caption'),
+          h('button', { type: 'button', onclick: () => invoke('reveal', { path: c.path }) }, 'Show in Finder')))));
 }
 
 const QC_ICON = { pass: '✓', warn: '!', fail: '✕' };

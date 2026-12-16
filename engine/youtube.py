@@ -15,7 +15,12 @@ from urllib.parse import parse_qs, urlparse
 HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be", "www.youtu.be",
          "youtube-nocookie.com", "www.youtube-nocookie.com"}
 ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
-FORMAT = ("bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b")
+# Up to 4K: a vertical slice of a wide frame is only ~56% of its height, so a 4K source keeps
+# 9:16 clips sharp where 1080p would be blown up almost 2x. Highest resolution wins; at equal
+# resolution H.264 is preferred (quicker to decode), then VP9/AV1, which ffmpeg also reads.
+MAX_HEIGHT = 2160
+FORMAT = (f"bv*[height<={MAX_HEIGHT}]+ba[ext=m4a]/bv*[height<={MAX_HEIGHT}]+ba/b[height<={MAX_HEIGHT}]/b")
+FORMAT_SORT = [f"res:{MAX_HEIGHT}", "vcodec:h264", "acodec:aac"]
 
 
 class LinkError(RuntimeError):
@@ -114,7 +119,7 @@ def download(url, dest_dir, progress=None):
             done = d.get("downloaded_bytes") or 0
             progress(done / total if total else None, total)
 
-    o = _opts(format=FORMAT, merge_output_format="mp4", outtmpl=str(dest / "source.part.%(ext)s"),
+    o = _opts(format=FORMAT, format_sort=FORMAT_SORT, merge_output_format="mp4", outtmpl=str(dest / "source.part.%(ext)s"),
               progress_hooks=[hook], retries=5, fragment_retries=5, concurrent_fragment_downloads=4)
     try:
         with yt_dlp.YoutubeDL(o) as y:
