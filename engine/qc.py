@@ -159,6 +159,8 @@ def check_freeze(vs, dur):
 
 def check_framing(info, reframe):
     mode = (info or {}).get("mode")
+    if mode == "klap":
+        return _r("framing", "pass", "Reframed by Klap to follow the active speaker.")
     if mode == "fit":
         if info.get("letterbox"):
             return _r("framing", "pass", "Fit layout: the whole picture is kept, nothing is cropped.")
@@ -179,6 +181,11 @@ def check_framing(info, reframe):
 
 def check_sharpness(info):
     up = (info or {}).get("upscale")
+    if (info or {}).get("mode") == "klap":
+        h = info.get("h") or 0
+        if h and h < 1280:
+            return _r("sharpness", "warn", f"Klap exported it at only {h}p tall, so it may look soft.")
+        return _r("sharpness", "pass", f"Exported by Klap at {info.get('w')}×{h}." if h else "Exported by Klap.")
     if up is None:
         return _r("sharpness", "pass", "Not measured.")
     if up > 3:

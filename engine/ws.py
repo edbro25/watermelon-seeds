@@ -32,6 +32,7 @@ DEFAULTS = {
     "min_len": "20",
     "max_len": "60",
     "reframe": "speaker",
+    "clip_engine": "local",  # "local" (this Mac) or "klap" (Klap's cloud API, links only)
 }
 NICHES = ["MOTIVATION", "BUSINESS", "FINANCE", "TECH", "SPORTS", "COMEDY", "HEALTH", "POLITICS", "CULTURE", "EDUCATION", "OTHER"]
 
@@ -470,6 +471,94 @@ def cmd_clip_status(args):
     out({"ok": True})
 
 
+def klap_clips(con, job, stage, s, client, yt, n, niche, channel, vid, srcdir, lib, active, key):
+    """Make the clips with Klap instead of on this Mac, then QC and file them like any other clip.
+
+    Klap gets the YouTube link, so nothing is downloaded first. Each finished short is exported,
+    downloaded and transcribed here (a minute of audio takes seconds), so QC can still check its
+    words, speech, loudness, picture and language."""
+    import klap
+    import qc
+    lo, hi = float(s["min_len"]), float(s["max_len"])
+    stage("klap", f"Sending the link to Klap (about ${klap.cost(n):.2f} for {n} clips)", 0.02)
+    task = klap.start(key, yt["url"], yt.get("title"), n, lo, hi)
+    (srcdir / "source.json").write_text(json.dumps({
+        "original_path": yt["url"], "video_id": vid, "channel": channel, "niche": niche, "youtube": yt,
+        "authorisation": client.get("authorisation", ""), "clip_engine": "klap",
+        "klap": {"task_id": task.get("id"), "folder_id": task.get("output_id")},
+        "added": dt.datetime.now().isoformat(timespec="seconds")}, indent=2))
+
+    def waiting(secs):
+        event("progress", job=job, stage="klap", msg=f"Klap is finding and cutting clips ({int(secs // 60)} min so far)",
+              pct=min(0.6, 0.03 + 0.57 * secs / 900))
+
+    task = klap.wait_task(key, task["id"], waiting)
+    folder = task["output_id"]
+    picks = klap.shorts(key, folder)[:n]
+    if not picks:
+        raise RuntimeError("Klap didn't find any clips in this video.")
+    today = dt.date.today()
+    clipdir = lib / "clips" / f"{today:%Y/%m/%d}"
+    clipdir.mkdir(parents=True, exist_ok=True)
+    base = f"{today:%Y%m%d}_{channel}_{niche}_{vid}"
+    seq0 = len(list(clipdir.glob(base + "_*.mp4")))
+    tag = "#" + niche.lower()
+    for i, p in enumerate(picks):
+        seq = seq0 + i + 1
+        cid = f"{base}_{seq:02d}"
+        mp4, jpg, side = clipdir / f"{cid}.mp4", clipdir / f"{cid}.jpg", clipdir / f"{cid}.json"
+        frac = lambda x: 0.6 + 0.38 * (i + x) / len(picks)  # noqa: E731
+        stage("export", f"Exporting clip {i + 1} of {len(picks)} from Klap", frac(0))
+        exp = klap.export(key, folder, p["id"])
+        stage("download", f"Downloading clip {i + 1} of {len(picks)}", frac(0.4))
+        klap.download(exp["src_url"], mp4)
+        info = probe(mp4)
+        dur = info["duration"]
+        run([find_bin("ffmpeg"), "-y", "-v", "error", "-ss", f"{min(1.0, dur / 2):.2f}", "-i", str(mp4),
+             "-frames:v", "1", "-vf", "scale=360:-2", str(jpg)])
+        stage("qc", f"Checking clip {i + 1}", frac(0.6))
+        tmp = Path(tempfile.mkdtemp(prefix="klap_"))
+        try:
+            words = transcribe(mp4, tmp, s["whisper_model"])["words"]
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        text = " ".join(w["w"] for w in words)
+        title = (p.get("name") or "").strip() or (text[:57] + "..." if len(text) > 60 else text) or cid
+        render = {"mode": "klap", "w": info["w"], "h": info["h"]}
+        check = qc.run(find_bin("ffmpeg"), mp4, mp4, 0.0, dur, words, render, "klap", lo, hi, text, None)
+        m = {"type": "Klap", "title": title, "hook": " ".join(text.split()[:7]) or None,
+             "score": round(float(p["virality_score"]), 2) if p.get("virality_score") is not None else None,
+             "reason": p.get("virality_score_explanation") or "Picked by Klap.",
+             "posts": {"tiktok": f"{title} {tag} #fyp #clips", "instagram": f"{title}\n\n{tag} #reels #podcastclips",
+                       "youtube_shorts": f"{title[:60]} #shorts"}}
+        record = {
+            "clip_id": cid, "client": client["code"],
+            "source": {"video_id": vid, "channel": channel, "path": None, "url": yt["url"],
+                       "authorisation": client.get("authorisation", "")},
+            "moment": {"start": None, "end": None, **{k: m[k] for k in ("type", "score", "title", "hook", "reason")},
+                       "flags": None},
+            "qc": check, "transcript": text, "words": words,
+            "render": {"path": str(mp4), "aspect": "9:16", "captions": "burned", "caption_style": "klap",
+                       "hook_on_screen": False, "reframe": render, "engine": "klap",
+                       "klap": {"folder_id": folder, "project_id": p["id"], "export_id": exp.get("id"),
+                                "preview": f"https://klap.app/player/{p['id']}"}},
+            "posts": m["posts"], "status": "review",
+            "features": {"length_s": round(dur, 1), "niche": niche, "strategy_id": active["id"] if active else None,
+                         "explore": False, "hook_style": None, "caption_style": "klap",
+                         "experiments": {"hook": None, "caption": None}, "clip_engine": "klap"},
+            "created": dt.datetime.now().isoformat(timespec="seconds"),
+        }
+        side.write_text(json.dumps(record, indent=2))
+        con.execute("INSERT OR REPLACE INTO clips(id,job_id,client,seq,start,end,title,hook,type,score,reason,path,"
+                    "thumb,sidecar,posts,status,created,hook_style,caption_style,hook_exp,caption_exp,qc,qc_status) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'review',?,?,?,?,?,?,?)",
+                    (cid, job, client["code"], seq, 0.0, dur, title, m["hook"], "Klap", m["score"], m["reason"],
+                     str(mp4), str(jpg), str(side), json.dumps(m["posts"]), time.time(), None, "klap", None, None,
+                     json.dumps(check), check["status"]))
+        con.commit()
+        event("clip", job=job, id=cid)
+
+
 def cmd_process(args):
     con = db()
     s = settings(con)
@@ -505,6 +594,13 @@ def cmd_process(args):
     hook_test, cap_test = tests.get("hook"), tests.get("caption")
     want_hooks = hook_test["variants"] if hook_test else ([client["hook_style"]] if client.get("hook_style") else [])
     s = {**s, "min_len": str(lo), "max_len": str(hi)}
+    use_klap = s.get("clip_engine") == "klap" and bool(yt)  # Klap's API takes links only, not files
+    klap_key = None
+    if use_klap:
+        import klap
+        klap_key = klap.api_key()
+        if not klap_key:
+            raise RuntimeError("Klap is chosen in Settings, but no Klap API key is saved there.")
     cur = con.execute("INSERT INTO jobs(client,source_path,channel,niche,video_id,status,stage,created,strategy_id) "
                       "VALUES(?,?,?,?,?,'running','probe',?,?)",
                       (client["code"], yt["url"] if yt else str(src), channel, niche, vid, time.time(), active["id"] if active else None))
@@ -520,6 +616,14 @@ def cmd_process(args):
         lib = Path(s["library"]) / "Clients" / client["code"]
         srcdir = lib / "sources" / vid
         srcdir.mkdir(parents=True, exist_ok=True)
+        if s.get("clip_engine") == "klap" and not yt:
+            event("warning", job=job, msg="Klap can only clip links, so this file is being clipped on this Mac.")
+        if use_klap:
+            klap_clips(con, job, stage, s, client, yt, n, niche, channel, vid, srcdir, lib, active, klap_key)
+            con.execute("UPDATE jobs SET status='done', stage='done', finished=? WHERE id=?", (time.time(), job))
+            con.commit()
+            event("done", job=job, msg="Clips ready for review", pct=1)
+            return
         if yt:
             import youtube
             stage("download", "Downloading from YouTube", 0.01)
@@ -653,18 +757,19 @@ def stdin_json():
 def cmd_apps_get(args):
     import publish
     out({"youtube": bool(publish.secret_get("app:youtube")), "tiktok": bool(publish.secret_get("app:tiktok")),
-         "tiktok_redirect": publish.TIKTOK_REDIRECT})
+         "klap": bool(publish.secret_get("app:klap")), "tiktok_redirect": publish.TIKTOK_REDIRECT})
 
 
 def cmd_apps_set(args):
     import publish
     d = stdin_json()
-    need = {"youtube": ("client_id", "client_secret"), "tiktok": ("client_key", "client_secret")}[args.platform]
+    need = {"youtube": ("client_id", "client_secret"), "tiktok": ("client_key", "client_secret"),
+            "klap": ("api_key",)}[args.platform]
     if d.get("clear"):
         publish.secret_set(f"app:{args.platform}", None)
     else:
         if not all(str(d.get(k, "")).strip() for k in need):
-            raise RuntimeError("Both fields are needed.")
+            raise RuntimeError("Both fields are needed." if len(need) > 1 else "Enter the key.")
         publish.secret_set(f"app:{args.platform}", {k: str(d[k]).strip() for k in need})
     out({"ok": True})
 
@@ -1022,13 +1127,18 @@ def cmd_qc(args):
     for c in clips:
         try:
             side = json.loads(Path(c["sidecar"]).read_text())
-            src = side["source"]["path"]
-            tr = json.loads((Path(c["sidecar"]).parents[4] / "sources" / side["source"]["video_id"] / "transcript.json").read_text())
-            a, b = float(c["start"]), float(c["end"])
             text = side.get("transcript") or ""
-            check = qc.run(find_bin("ffmpeg"), src, c["path"], a, b, tr["words"], side["render"].get("reframe") or {},
-                           framing(kids_of.get(c["client"]), s), float(s["min_len"]), float(s["max_len"]), text,
-                           kid_flags(side["moment"].get("flags"), kids_of.get(c["client"])))
+            if side["render"].get("engine") == "klap":  # made by Klap: check the clip file itself
+                check = qc.run(find_bin("ffmpeg"), c["path"], c["path"], 0.0, float(c["end"]), side.get("words") or [],
+                               side["render"].get("reframe") or {"mode": "klap"}, "klap", float(s["min_len"]),
+                               float(s["max_len"]), text, None)
+            else:
+                src = side["source"]["path"]
+                tr = json.loads((Path(c["sidecar"]).parents[4] / "sources" / side["source"]["video_id"] / "transcript.json").read_text())
+                a, b = float(c["start"]), float(c["end"])
+                check = qc.run(find_bin("ffmpeg"), src, c["path"], a, b, tr["words"], side["render"].get("reframe") or {},
+                               framing(kids_of.get(c["client"]), s), float(s["min_len"]), float(s["max_len"]), text,
+                               kid_flags(side["moment"].get("flags"), kids_of.get(c["client"])))
         except Exception as e:
             skipped.append({"id": c["id"], "reason": str(e)[:200]})
             continue
@@ -1060,6 +1170,9 @@ def cmd_clip_rerender(args):
         try:
             client = dict(con.execute("SELECT * FROM clients WHERE code=?", (c["client"],)).fetchone())
             side = json.loads(Path(c["sidecar"]).read_text())
+            if side["render"].get("engine") == "klap":
+                skipped.append({"id": c["id"], "reason": "Made by Klap, so it can't be re-rendered here."})
+                continue
             srcdir = Path(c["sidecar"]).parents[4] / "sources" / side["source"]["video_id"]
             src = side["source"]["path"]
             info = json.loads((srcdir / "source.json").read_text())["probe"]
@@ -1337,7 +1450,7 @@ def main():
     x.add_argument("--channel", default=""); x.add_argument("--niche", default="OTHER")
     x.add_argument("--video-id", default=""); x.add_argument("--count", default="")
     sp.add_parser("apps-get")
-    x = sp.add_parser("apps-set"); x.add_argument("--platform", required=True, choices=["youtube", "tiktok"])
+    x = sp.add_parser("apps-set"); x.add_argument("--platform", required=True, choices=["youtube", "tiktok", "klap"])
     x = sp.add_parser("accounts"); x.add_argument("--client", required=True)
     x = sp.add_parser("connect"); x.add_argument("--client", required=True)
     x.add_argument("--platform", required=True, choices=["youtube", "tiktok", "instagram"])

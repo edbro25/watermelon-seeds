@@ -153,6 +153,14 @@ function srcMsg(text, bad) {
   $('srcMsg').classList.toggle('bad', !!bad);
 }
 
+// What happens to a link when you start: Klap in the cloud, or downloaded and clipped here.
+function srcHint() {
+  if (state.settings?.clip_engine !== 'klap') return 'Downloaded to this Mac when you start, up to 4K.';
+  const n = Math.max(1, +$('fCount').value || +state.settings.clip_count || 1);
+  return `Sent to Klap to clip in the cloud: about $${(0.44 + 0.8 * n).toFixed(2)} for ${n} clip${n === 1 ? '' : 's'}.`;
+}
+$('fCount').addEventListener('input', () => { if (state.src?.kind === 'url') srcMsg(srcHint()); });
+
 function setSource(src) {
   state.src = src;
   $('run').disabled = !src;
@@ -166,7 +174,7 @@ function setSource(src) {
     $('ytTitle').textContent = i.title || i.id;
     $('ytMeta').textContent = [i.channel, fmtDur(i.duration), i.availability === 'unlisted' ? 'unlisted' : ''].filter(Boolean).join(' · ');
     if (i.channel) $('fChannel').value = i.channel;
-    srcMsg('Downloaded to this Mac when you start, up to 1080p.');
+    srcMsg(srcHint());
   } else {
     $('ytThumb').hidden = true;
     $('ytTitle').textContent = base(src.path);
@@ -263,7 +271,7 @@ function renderLoop() {
   const learn = st?.proposal ? 'New playbook to review' : st?.active ? 'Playbook on' : st ? ((st.rated ?? 0) >= (st.min_rated ?? 0) ? 'Enough data for a playbook' : `${st.rated ?? 0} of ${st.min_rated ?? 0} posts to a playbook`) : 'Tracking views';
   const S = [
     { k: 'input', n: '01', name: 'Input', v: jobs.length, unit: jobs.length === 1 ? 'video' : 'videos', sub: running ? running.channel : 'Paste a link', go: () => $('fUrl').focus() },
-    { k: 'cut', n: '02', name: 'Cut', v: running ? `${pct}%` : clips.length, unit: running ? 'running' : 'clips', sub: running ? (live.msg || running.stage || 'Working') : 'On this Mac', go: () => showClips('all'), pct: running ? pct : null },
+    { k: 'cut', n: '02', name: 'Cut', v: running ? `${pct}%` : clips.length, unit: running ? 'running' : 'clips', sub: running ? (live.msg || running.stage || 'Working') : (state.settings?.clip_engine === 'klap' ? 'With Klap' : 'On this Mac'), go: () => showClips('all'), pct: running ? pct : null },
     { k: 'qc', n: '03', name: 'QC', v: issues || checked, unit: issues ? (issues === 1 ? 'issue' : 'issues') : 'checked', sub: issues ? 'Worth a look' : 'All clear', go: () => showClips('qc'), warn: issues > 0 },
     { k: 'review', n: '04', name: 'Review', v: review, unit: 'waiting', sub: review ? 'Needs your call' : 'Nothing waiting', go: () => showClips('review') },
     { k: 'post', n: '05', name: 'Post', v: out, unit: 'out', sub: failed ? `${failed} failed` : queued ? `${queued} queued` : waiting ? `${waiting} approved, not posted` : `${state.accounts?.length || 0} channels linked`, go: () => showClips('approved'), warn: failed > 0 },
@@ -331,8 +339,8 @@ function clipCard(c) {
     h('button', { type: 'button', class: 'rowMain', 'aria-expanded': String(open), onclick: toggle },
       thumb,
       h('span', { class: 'rt' }, h('b', {}, c.title || c.id),
-        h('span', { class: 'rs' }, `${Math.round(c.end - c.start)}s`, h('i', {}, '·'), `${fmt(c.start)}–${fmt(c.end)}`,
-          c.score != null ? [h('i', {}, '·'), `score ${Number(c.score).toFixed(2)}`] : null)),
+        h('span', { class: 'rs' }, `${Math.round(c.end - c.start)}s`, h('i', {}, '·'), c.type === 'Klap' ? 'made by Klap' : `${fmt(c.start)}–${fmt(c.end)}`,
+          c.score != null ? [h('i', {}, '·'), `${c.type === 'Klap' ? 'virality' : 'score'} ${Number(c.score).toFixed(2)}`] : null)),
       h('span', { class: `qcb ${qc ? qc[0] : 'none'}`, title: qc ? qc[2] + (c.qc_override ? ' · approved anyway' : '') : 'QC not run' }, qc ? qc[1] : '–'),
       h('span', { class: 'pmarks' }, ...ps.map((p) => { const m = mark(p.platform); m.classList.add('mini', p.status); m.title = `${PLAT[p.platform]}: ${STATUS[p.status] || p.status}`; return m; })),
       h('span', { class: `pill ${c.status}` }, c.status === 'review' ? 'To review' : c.status[0].toUpperCase() + c.status.slice(1))),
@@ -449,6 +457,9 @@ $('openSettings').addEventListener('click', () => {
   const s = state.settings;
   $('sKey').value = '';
   $('sKeyClear').checked = false;
+  $('sEngine').value = s.clip_engine || 'local';
+  $('sKlap').value = '';
+  $('sKlapClear').checked = false;
   $('sModel').value = s.grok_model || '';
   $('sLib').value = s.library || '';
   $('sCount').value = s.clip_count;
@@ -467,6 +478,8 @@ $('openSettings').addEventListener('click', () => {
   });
   engine('apps-get').then((a) => {
     $('appsState').textContent = `YouTube app: ${a.youtube ? 'saved' : 'not set'}. TikTok app: ${a.tiktok ? 'saved' : 'not set'}.`;
+    $('klapState').textContent = a.klap ? 'saved in your Keychain' : 'not set';
+    $('sKlap').dataset.saved = String(!!a.klap);
     $('ttRedirect').textContent = a.tiktok_redirect;
   }).catch(() => {});
   $('setErr').textContent = '';
@@ -478,10 +491,14 @@ $('setForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     if (+$('sMin').value >= +$('sMax').value) throw 'Min seconds must be below max seconds.';
+    const klapKey = $('sKlap').value.trim(), klapClear = $('sKlapClear').checked;
+    if ($('sEngine').value === 'klap' && (klapClear || (!klapKey && $('sKlap').dataset.saved !== 'true'))) throw 'Add your Klap API key, or make clips on this Mac.';
+    if (klapClear) await engineIn({ clear: true }, 'apps-set', '--platform', 'klap');
+    else if (klapKey) await engineIn({ api_key: klapKey }, 'apps-set', '--platform', 'klap');
     if ($('sKeyClear').checked) await invoke('set_api_key', { key: '' });
     else if ($('sKey').value.trim()) await invoke('set_api_key', { key: $('sKey').value.trim() });
     const pairs = { grok_model: $('sModel').value.trim(), library: $('sLib').value.trim(), clip_count: $('sCount').value,
-      min_len: $('sMin').value, max_len: $('sMax').value, whisper_model: $('sWhisper').value.trim(), reframe: $('sReframe').value };
+      min_len: $('sMin').value, max_len: $('sMax').value, whisper_model: $('sWhisper').value.trim(), reframe: $('sReframe').value, clip_engine: $('sEngine').value };
     for (const [k, v] of Object.entries(pairs)) if (v) await engine('settings-set', k, v);
     const yt = [$('aYtId').value.trim(), $('aYtSec').value.trim()], tt = [$('aTtKey').value.trim(), $('aTtSec').value.trim()];
     if (yt[0] || yt[1]) await engineIn({ client_id: yt[0], client_secret: yt[1] }, 'apps-set', '--platform', 'youtube');
@@ -493,6 +510,7 @@ $('setForm').addEventListener('submit', async (e) => {
     }
     state.settings = (await engine('init')).settings;
     $('fCount').value = state.settings.clip_count;
+    if (state.src?.kind === 'url') srcMsg(srcHint());
     await refreshKey();
     $('setDlg').close();
     toast('Settings saved');
@@ -905,7 +923,7 @@ async function showBestTimes() {
 
 // ---------- A/B tests (hook and caption styles) ----------
 const KIND = { hook: 'Hook style', caption: 'Caption style' };
-function styleLabel(kind, id) { return (state.styles?.[kind] || []).find((s) => s.id === id)?.label || id; }
+function styleLabel(kind, id) { return id === 'klap' ? 'Klap' : (state.styles?.[kind] || []).find((s) => s.id === id)?.label || id; }
 
 async function loadTests() {
   if (!state.current) return;

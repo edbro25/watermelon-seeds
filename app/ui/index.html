@@ -138,7 +138,12 @@
     </div>
     <label>Vertical framing<select id="sReframe"><option value="speaker">Follow whoever is speaking</option><option value="centre">Centre crop</option></select></label>
     <label>Speech model<input id="sWhisper" autocomplete="off"></label>
-    <p class="muted small">Without a Grok key, clips are picked by an offline scorer. Transcription and rendering always run on this Mac.</p>
+    <p class="muted small">Without a Grok key, clips are picked by an offline scorer.</p>
+    <h3>Clip maker</h3>
+    <label>Make clips<select id="sEngine"><option value="local">On this Mac (free, footage stays private)</option><option value="klap">Klap (cloud, pay per clip)</option></select></label>
+    <label>Klap API key <span class="muted" id="klapState">stored in your Mac's Keychain</span><input id="sKlap" type="password" placeholder="From klap.app/rest-api. Leave blank to keep the current key" autocomplete="off"></label>
+    <label class="check"><input id="sKlapClear" type="checkbox"> Remove saved Klap key</label>
+    <p class="muted small">Klap gets the YouTube link and sends back finished vertical clips with captions, about $0.44 per video plus $0.80 per clip. The video goes to Klap's servers. Video files you add are always clipped on this Mac. Every clip still gets QC and your review.</p>
     <h3>Background</h3>
     <label class="check"><input id="sBg" type="checkbox"> Keep posting and tracking while Watermelon Seeds is closed</label>
     <label class="check"><input id="sNotify" type="checkbox"> Notify me when posts go out or fail, and when a test result or playbook is ready</label>
