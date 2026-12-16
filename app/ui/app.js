@@ -323,7 +323,8 @@ function clipCard(c) {
     ? h('img', { class: 'th', src: T.core.convertFileSrc(c.thumb), alt: '', loading: 'lazy' })
     : h('video', { class: 'th', src: `${T.core.convertFileSrc(c.path)}#t=1`, preload: 'metadata', muted: true, 'aria-hidden': 'true' });
   // The one next step for this clip, kept on the row so you rarely need to open it.
-  const quick = c.status === 'approved'
+  // Only on a closed row: an open clip shows the same action in its details.
+  const quick = open ? null : c.status === 'approved'
     ? (qcFailed ? null : (ps.length ? null : h('button', { type: 'button', class: 'q post', onclick: () => openPostDlg(c, posts) }, 'Post…')))
     : c.status === 'review' && !qcFailed ? h('button', { type: 'button', class: 'q ap', onclick: () => setStatus('approved') }, 'Approve') : null;
   const head = h('div', { class: 'rowHead' },
