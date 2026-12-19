@@ -66,6 +66,28 @@ struct Tweak {
     per_week: Option<Vec<Posts>>,
 }
 
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Point {
+    title: String,
+    detail: String,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Share {
+    channel: String,
+    percent: f64,
+}
+
+/// One Grower's piece of work, handed to the next.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Work {
+    headline: String,
+    points: Vec<Point>,
+    handoff: String,
+    decision: Option<String>,
+    split: Option<Vec<Share>>,
+}
+
 // The key lives in the Mac's Keychain. Going through /usr/bin/security keeps rebuilt copies of
 // the app from triggering a Keychain prompt; the key is sent on stdin so it never shows in the
 // process list.
@@ -167,6 +189,7 @@ async fn think(kind: String, system: String, prompt: String) -> Result<serde_jso
         "short" => ask::<Short>(&client, system, prompt, BetaEffortLevel::Low).await,
         "plan" => ask::<Plan>(&client, system, prompt, BetaEffortLevel::High).await,
         "tweak" => ask::<Tweak>(&client, system, prompt, BetaEffortLevel::Medium).await,
+        "crew" => ask::<Work>(&client, system, prompt, BetaEffortLevel::Medium).await,
         _ => Err("Unknown request.".into()),
     }
 }
@@ -193,6 +216,17 @@ mod tests {
         let v = ask::<Plan>(&api.client(), "sys".into(), "hello".into(), BetaEffortLevel::High).await.unwrap();
         assert_eq!(v["idea"], "a");
         println!("{:#?}", api.requests());
+    }
+
+    #[tokio::test]
+    async fn grower_request_and_reply() {
+        let api = MockHttpClient::new();
+        api.push_message(Message::mock(
+            r#"{"headline":"h","points":[{"title":"t","detail":"d"}],"handoff":"x","split":[{"channel":"tiktok","percent":60}]}"#,
+        ));
+        let v = ask::<Work>(&api.client(), "sys".into(), "hello".into(), BetaEffortLevel::Medium).await.unwrap();
+        assert_eq!(v["split"][0]["percent"], 60.0);
+        assert!(v["decision"].is_null());
     }
 
     /// Talks to Anthropic with a made-up key, so it costs nothing.
